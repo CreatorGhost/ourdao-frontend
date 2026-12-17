@@ -1,8 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import Link from 'next/link'
-import { UsersRound, ChevronRight, Download } from 'lucide-react'
+import { UsersRound, ChevronRight, Download, Search } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -66,9 +66,22 @@ function MemberRow({ member }: { member: BackendMember }) {
 
 export default function MembersPage() {
   const [limit, setLimit] = useState(PAGE_SIZE)
+  const [searchQuery, setSearchQuery] = useState('')
   const { members, isLoading, isError, refetch } = useMembers(limit)
   const { isAdmin } = useUserData()
   useAnnounceLoad('Members', isLoading, isError)
+
+  // Filter members by address or display name
+  const filteredMembers = useMemo(() => {
+    if (!searchQuery.trim()) return members
+    
+    const query = searchQuery.toLowerCase().trim()
+    return members.filter((member) => {
+      const matchesAddress = member.address.toLowerCase().includes(query)
+      const matchesName = member.name?.toLowerCase().includes(query) ?? false
+      return matchesAddress || matchesName
+    })
+  }, [members, searchQuery])
 
   return (
     <div className="space-y-6">
@@ -100,6 +113,33 @@ export default function MembersPage() {
         </CardContent>
       </Card>
 
+      {/* Search Box */}
+      {!isLoading && !isError && members.length > 0 && (
+        <div className="relative">
+          <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+            <Search className="text-muted-foreground h-5 w-5" aria-hidden="true" />
+          </div>
+          <input
+            type="text"
+            placeholder="Search by address or display name..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="border-input focus:ring-primary-500 focus:border-primary-500 w-full rounded-md border py-2 pl-10 pr-3 focus:outline-none focus:ring-2"
+            aria-label="Search members"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="text-muted-foreground hover:text-foreground absolute inset-y-0 right-0 flex items-center pr-3"
+              aria-label="Clear search"
+            >
+              <span className="text-sm">Clear</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {isLoading ? (
         <div className="space-y-3" aria-hidden="true">
           {[0, 1, 2, 3, 4].map((i) => (
@@ -121,16 +161,26 @@ export default function MembersPage() {
             </p>
           </CardContent>
         </Card>
+      ) : filteredMembers.length === 0 ? (
+        <Card>
+          <CardContent className="p-12 text-center">
+            <Search className="text-muted-foreground mx-auto mb-4 h-12 w-12" aria-hidden="true" />
+            <h3 className="text-foreground mb-2 text-lg font-medium">No members found</h3>
+            <p className="text-muted-foreground">
+              No members match &quot;{searchQuery}&quot;. Try a different search term.
+            </p>
+          </CardContent>
+        </Card>
       ) : (
         <>
           <ul className="space-y-3" aria-label="Active members">
-            {members.map((member) => (
+            {filteredMembers.map((member) => (
               <MemberRow key={member.address} member={member} />
             ))}
           </ul>
           {/* Only offer more when the current page filled up — otherwise the
               directory is already showing everything the backend has. */}
-          {members.length >= limit && (
+          {!searchQuery && members.length >= limit && (
             <div className="flex justify-center">
               <Button variant="outline" onClick={() => setLimit((n) => n + PAGE_SIZE)}>
                 Show more members

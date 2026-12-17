@@ -585,18 +585,27 @@ export default function RequestLoanPage() {
                   <Button
                     type="button"
                     onClick={() => setStep(Math.min(maxSteps, step + 1))}
-                    disabled={step === 1 && !formData.amount}
+                    disabled={step === 1 && (!formData.amount || termsLoading)}
                   >
                     Next
                   </Button>
                 ) : (
                   <Button
                     type="submit"
-                    loading={isPending}
-                    disabled={userData.hasActiveLoan || !formData.amount || stats.isPaused}
+                    loading={isPending || termsLoading}
+                    disabled={
+                      userData.hasActiveLoan ||
+                      !formData.amount ||
+                      stats.isPaused ||
+                      termsLoading
+                    }
                     className="min-w-[120px]"
                   >
-                    {isPending ? 'Submitting...' : 'Submit Request'}
+                    {isPending
+                      ? 'Submitting...'
+                      : termsLoading
+                        ? 'Calculating terms...'
+                        : 'Submit Request'}
                   </Button>
                 )}
               </div>

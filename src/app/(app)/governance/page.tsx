@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { useProposalFilters } from '@/hooks/useProposalFilters'
 import Link from 'next/link'
 import { PageHeader } from '@/components/PageHeader'
@@ -8,6 +9,14 @@ import { StatCard } from '@/components/ui/stat-card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   UsersIcon,
   UserGroupIcon,
@@ -67,27 +76,70 @@ function VoteButtons({
   disabled: boolean
   onVote: (support: boolean) => void
 }) {
+  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
+  const [pendingVote, setPendingVote] = useState<boolean | null>(null)
+
+  const handleVoteClick = (support: boolean) => {
+    setPendingVote(support)
+    setConfirmDialogOpen(true)
+  }
+
+  const handleConfirm = () => {
+    if (pendingVote !== null) {
+      onVote(pendingVote)
+    }
+    setConfirmDialogOpen(false)
+    setPendingVote(null)
+  }
+
+  const handleCancel = () => {
+    setConfirmDialogOpen(false)
+    setPendingVote(null)
+  }
+
   return (
-    <div className="flex gap-1" role="group" aria-label="Vote">
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={disabled}
-        onClick={() => onVote(true)}
-        aria-label="Vote for"
-      >
-        <CheckIcon className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={disabled}
-        onClick={() => onVote(false)}
-        aria-label="Vote against"
-      >
-        <XMarkIcon className="h-4 w-4 text-red-600 dark:text-red-400" />
-      </Button>
-    </div>
+    <>
+      <div className="flex gap-1" role="group" aria-label="Vote">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => handleVoteClick(true)}
+          aria-label="Vote for"
+        >
+          <CheckIcon className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => handleVoteClick(false)}
+          aria-label="Vote against"
+        >
+          <XMarkIcon className="h-4 w-4 text-red-600 dark:text-red-400" />
+        </Button>
+      </div>
+
+      <Dialog open={confirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Confirm Your Vote</DialogTitle>
+            <DialogDescription>
+              You are about to vote <strong>{pendingVote ? 'FOR' : 'AGAINST'}</strong> this
+              proposal. This action is irreversible and cannot be changed once submitted.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={handleCancel}>
+              Cancel
+            </Button>
+            <Button onClick={handleConfirm} variant={pendingVote ? 'default' : 'destructive'}>
+              Confirm Vote {pendingVote ? 'For' : 'Against'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
