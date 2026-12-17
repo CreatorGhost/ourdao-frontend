@@ -35,7 +35,13 @@ import {
   useToken,
   useDAOStats,
 } from '@/hooks/useDAO'
-import { generateCommitment, storeCommitSalt, loadCommitSalt, parseSaltBackup } from '@/lib/utils'
+import {
+  generateCommitment,
+  storeCommitSalt,
+  loadCommitSalt,
+  parseSaltBackup,
+  formatToken,
+} from '@/lib/utils'
 import { PROPOSAL_STATUS_LABELS, PROPOSAL_STATUS_AWAITING_FUNDS, IPFS_GATEWAY } from '@/constants'
 import toast from 'react-hot-toast'
 
@@ -50,7 +56,7 @@ function SaltImportButton({
   return (
     <label
       className={cn(
-        'relative block cursor-pointer rounded focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background',
+        'focus-within:ring-ring focus-within:ring-offset-background relative block cursor-pointer rounded focus-within:ring-2 focus-within:ring-offset-2',
         className
       )}
     >
@@ -274,8 +280,7 @@ export default function TreasuryProposalDetailPage() {
   const statusLabel =
     PROPOSAL_STATUS_LABELS[proposal.status as keyof typeof PROPOSAL_STATUS_LABELS] || 'Unknown'
   const statsData = queryClient.getQueryData(queryKeys.daoStats()) as
-    | { policy?: Record<string, unknown> }
-    | undefined
+    { policy?: Record<string, unknown> } | undefined
   const policyEditingPeriod = Number(statsData?.policy?.editing_period ?? 0)
   const editingPeriod =
     policyEditingPeriod > 0 ? policyEditingPeriod : GOVERNANCE_PERIOD_FALLBACKS.editingPeriod
@@ -285,11 +290,6 @@ export default function TreasuryProposalDetailPage() {
     proposal.status === 2 &&
     now !== null &&
     Math.floor(now / 1000) <= proposal.creationTime + editingPeriod
-  const executeDisabledReason = isPaused
-    ? 'The DAO is paused — execution is unavailable.'
-    : stats.treasuryBalance < proposal.amount
-      ? 'Treasury balance is too low to execute this withdrawal.'
-      : null
   const canVotePublic = isMember && proposal.status === 2 && !proposal.isPrivate && !hasVoted
   const canCommit = isMember && proposal.status === 2 && proposal.isPrivate && !hasVoted
   // A salt imported from a backup counts too: without this, a member whose
@@ -328,7 +328,7 @@ export default function TreasuryProposalDetailPage() {
               variant="outline"
               onClick={handleCancelProposal}
               disabled={isCancelling || isPaused}
-              className="text-red-600 border-red-300 hover:bg-red-50 dark:text-red-400 dark:border-red-800 dark:hover:bg-red-950/30"
+              className="border-red-300 text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/30"
             >
               {isCancelling ? 'Cancelling…' : 'Cancel Proposal'}
             </Button>
@@ -348,20 +348,19 @@ export default function TreasuryProposalDetailPage() {
           </CardHeader>
           {isMember && (
             <CardContent className="space-y-2">
-              <Button
-                onClick={handleExecute}
-                disabled={isExecuting || isPaused || isTreasuryShort}
-              >
+              <Button onClick={handleExecute} disabled={isExecuting || isPaused || isTreasuryShort}>
                 {isExecuting ? 'Executing…' : 'Execute'}
               </Button>
               {isTreasuryShort && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-muted-foreground text-xs">
                   Treasury balance is below the requested amount — execution will succeed once the
                   treasury is topped up.
                 </p>
               )}
               {isPaused && !isTreasuryShort && (
-                <p className="text-xs text-muted-foreground">Execution is unavailable while the DAO is paused.</p>
+                <p className="text-muted-foreground text-xs">
+                  Execution is unavailable while the DAO is paused.
+                </p>
               )}
             </CardContent>
           )}
@@ -374,14 +373,42 @@ export default function TreasuryProposalDetailPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Lock className="h-5 w-5" />
-              Commit Your Vote
+              Confirm and Commit Your Vote
             </CardTitle>
-            <CardDescription>
-              You&apos;re voting <strong>{commitSupport ? 'FOR' : 'AGAINST'}</strong> this proposal
-              using private commit-reveal voting.
-            </CardDescription>
+            <CardDescription>Review the details before committing your vote</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            {/* Proposal Summary */}
+            <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950/30">
+              <h4 className="mb-3 font-semibold text-blue-900 dark:text-blue-100">
+                Treasury Proposal Summary
+              </h4>
+              <dl className="space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <dt className="text-blue-700 dark:text-blue-300">Proposal ID:</dt>
+                  <dd className="font-medium text-blue-900 dark:text-blue-100">#{proposalId}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-blue-700 dark:text-blue-300">Recipient:</dt>
+                  <dd className="font-mono text-xs text-blue-900 dark:text-blue-100">
+                    {proposal.recipient.slice(0, 8)}...{proposal.recipient.slice(-8)}
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-blue-700 dark:text-blue-300">Amount:</dt>
+                  <dd className="font-medium text-blue-900 dark:text-blue-100">
+                    {formatToken(proposal.amount, { displayDecimals: 7 })} {token.code}
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-blue-700 dark:text-blue-300">Your Vote:</dt>
+                  <dd className="font-semibold text-blue-900 dark:text-blue-100">
+                    {commitSupport ? '✓ FOR' : '✗ AGAINST'}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
             <div className="rounded-lg border border-amber-300 bg-amber-100 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
               <p className="mb-2 font-semibold">⚠️ Critical: Back up your salt</p>
               <p>

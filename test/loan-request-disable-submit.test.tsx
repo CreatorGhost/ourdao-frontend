@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -56,7 +57,7 @@ vi.mock('next/navigation', () => ({
   }),
 }))
 
-describe('Issue #814: Loan Request Form Submit Button', () => {
+describe('Issue #814 & #824: Loan Request Form Submit Button Double-Submit Guard', () => {
   let queryClient: QueryClient
 
   beforeEach(() => {
@@ -68,9 +69,93 @@ describe('Issue #814: Loan Request Form Submit Button', () => {
     })
   })
 
+  it('should disable submit button while a request is pending (double-submit guard)', async () => {
+    const { useLoanRequest, useLoanTerms } = await import('@/hooks/useDAO')
+
+    // Mock pending request
+    vi.mocked(useLoanRequest).mockReturnValue({
+      requestLoan: vi.fn(),
+      isPending: true, // Submission in progress
+    })
+
+    // Mock terms loaded
+    vi.mocked(useLoanTerms).mockReturnValue({
+      terms: {
+        interestRate: 500,
+        totalRepayment: BigInt(1100000000),
+        duration: 86400 * 30,
+      },
+      isLoading: false,
+      isError: false,
+    })
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RequestLoanPage />
+      </QueryClientProvider>
+    )
+
+    const user = userEvent.setup()
+
+    // Fill form and navigate to review step
+    const amountInput = screen.getByLabelText(/loan amount/i)
+    await user.type(amountInput, '1000')
+
+    // Navigate to final step
+    await user.click(screen.getByRole('button', { name: /next/i }))
+    await user.click(screen.getByRole('button', { name: /next/i }))
+
+    // Submit button should be disabled while request is pending
+    await waitFor(() => {
+      const submitButton = screen.getByRole('button', { name: /submit|submitting/i })
+      expect(submitButton).toBeDisabled()
+    })
+  })
+
+  it('should disable submit button while document attachment is pending', async () => {
+    const { useAttachDocument, useLoanTerms } = await import('@/hooks/useDAO')
+
+    // Mock pending document attach
+    vi.mocked(useAttachDocument).mockReturnValue({
+      attach: vi.fn(),
+      isPending: true, // Document attachment in progress
+    })
+
+    // Mock terms loaded
+    vi.mocked(useLoanTerms).mockReturnValue({
+      terms: {
+        interestRate: 500,
+        totalRepayment: BigInt(1100000000),
+        duration: 86400 * 30,
+      },
+      isLoading: false,
+      isError: false,
+    })
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RequestLoanPage />
+      </QueryClientProvider>
+    )
+
+    const user = userEvent.setup()
+
+    const amountInput = screen.getByLabelText(/loan amount/i)
+    await user.type(amountInput, '1000')
+
+    await user.click(screen.getByRole('button', { name: /next/i }))
+    await user.click(screen.getByRole('button', { name: /next/i }))
+
+    // Submit button should be disabled while attach is pending
+    await waitFor(() => {
+      const submitButton = screen.getByRole('button', { name: /submit|submitting/i })
+      expect(submitButton).toBeDisabled()
+    })
+  })
+
   it('should disable submit button while terms are loading', async () => {
-    const { useDAOStats, useLoanTerms } = await import('@/hooks/useDAO')
-    
+    const { useLoanTerms } = await import('@/hooks/useDAO')
+
     // Mock terms loading state
     vi.mocked(useLoanTerms).mockReturnValue({
       terms: null,
@@ -102,7 +187,7 @@ describe('Issue #814: Loan Request Form Submit Button', () => {
 
   it('should enable submit button when terms finish loading', async () => {
     const { useLoanTerms } = await import('@/hooks/useDAO')
-    
+
     // Mock terms loaded successfully
     vi.mocked(useLoanTerms).mockReturnValue({
       terms: {
@@ -139,7 +224,7 @@ describe('Issue #814: Loan Request Form Submit Button', () => {
 
   it('should show "Calculating terms..." text when terms are loading', async () => {
     const { useLoanTerms } = await import('@/hooks/useDAO')
-    
+
     vi.mocked(useLoanTerms).mockReturnValue({
       terms: null,
       isLoading: true,

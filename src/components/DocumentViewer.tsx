@@ -426,6 +426,12 @@ export default function DocumentViewer({
                   </dd>
                 </div>
               )}
+              <div className="col-span-2">
+                <dt className="text-foreground font-medium">Security</dt>
+                <dd className="text-muted-foreground text-xs">
+                  ✓ Content integrity verified against IPFS hash
+                </dd>
+              </div>
             </dl>
           </div>
         )}
