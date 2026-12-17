@@ -2,15 +2,16 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { UsersRound, ChevronRight } from 'lucide-react'
+import { UsersRound, ChevronRight, Download } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/PageHeader'
 import { LoadError } from '@/components/LoadError'
 import { useAnnounceLoad } from '@/lib/useAnnounceLoad'
-import { useMembers } from '@/hooks/useDAO'
+import { useMembers, useUserData } from '@/hooks/useDAO'
 import type { BackendMember } from '@/lib/backend'
+import { downloadMembersCsv } from '@/lib/members-csv'
 import { formatToken } from '@/lib/utils'
 import { formatStellarAddress } from '@/lib/stellar'
 
@@ -66,6 +67,7 @@ function MemberRow({ member }: { member: BackendMember }) {
 export default function MembersPage() {
   const [limit, setLimit] = useState(PAGE_SIZE)
   const { members, isLoading, isError, refetch } = useMembers(limit)
+  const { isAdmin } = useUserData()
   useAnnounceLoad('Members', isLoading, isError)
 
   return (
@@ -73,6 +75,14 @@ export default function MembersPage() {
       <PageHeader
         title="Members"
         subtitle="Active members of the DAO — addresses, join ledgers and stakes."
+        actions={
+          isAdmin && members.length > 0 ? (
+            <Button variant="outline" size="sm" onClick={() => downloadMembersCsv(members)}>
+              <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+              Export CSV
+            </Button>
+          ) : undefined
+        }
       />
 
       {/* Membership is public on-chain already; say so rather than implying this
