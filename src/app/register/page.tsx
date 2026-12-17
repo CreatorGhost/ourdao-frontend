@@ -12,6 +12,7 @@ import { useRedirectIfMember } from '@/hooks/useRequireMember'
 import { CardSkeleton } from '@/components/ui/skeleton'
 import toast from 'react-hot-toast'
 import { MAIN_CONTENT_ID } from '@/lib/a11y'
+import { mapWalletKitError } from '@/lib/wallet-errors'
 
 export default function RegisterPage() {
   const router = useRouter()
@@ -48,7 +49,7 @@ export default function RegisterPage() {
 
   useEffect(() => {
     if (error) {
-      toast.error('Registration failed. Please try again.')
+      toast.error(mapWalletKitError(error, 'Registration failed. Please try again.'))
     }
   }, [error])
 

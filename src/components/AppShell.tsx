@@ -8,7 +8,7 @@
  * persists across navigation instead of remounting per page. A page's own
  * title/subtitle/actions header is <PageHeader>, rendered by the page itself.
  */
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
@@ -69,41 +69,63 @@ function BrandMark() {
   )
 }
 
+interface NavLinkItemProps {
+  item: NavItem
+  active: boolean
+  onNavigate?: () => void
+}
+
+/**
+ * Memoized navigation item (#822). Receives primitive `active` and stable
+ * `item`/`onNavigate` references so a route change only re-renders the
+ * previously-active and newly-active items rather than the entire nav tree.
+ */
+export const NavLinkItem = memo(function NavLinkItem({
+  item,
+  active,
+  onNavigate,
+}: NavLinkItemProps) {
+  const Icon = item.icon
+  return (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+        active
+          ? 'bg-primary-50 text-primary-700 dark:bg-primary-950/50 dark:text-primary-300'
+          : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+      )}
+    >
+      <Icon
+        className={cn(
+          'h-5 w-5 shrink-0',
+          active
+            ? 'text-primary-600 dark:text-primary-400'
+            : 'text-muted-foreground group-hover:text-foreground'
+        )}
+      />
+      {item.name}
+    </Link>
+  )
+})
+
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname()
   const { isAdmin } = useUserData()
-  const items = isAdmin ? [...NAV_ITEMS, ADMIN_ITEM] : NAV_ITEMS
+  const items = useMemo(() => (isAdmin ? [...NAV_ITEMS, ADMIN_ITEM] : NAV_ITEMS), [isAdmin])
 
   return (
     <nav className="flex flex-1 flex-col gap-1 px-3">
-      {items.map((item) => {
-        const active = isActive(pathname, item.href)
-        const Icon = item.icon
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            aria-current={active ? 'page' : undefined}
-            className={cn(
-              'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-              active
-                ? 'bg-primary-50 text-primary-700 dark:bg-primary-950/50 dark:text-primary-300'
-                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-            )}
-          >
-            <Icon
-              className={cn(
-                'h-5 w-5 shrink-0',
-                active
-                  ? 'text-primary-600 dark:text-primary-400'
-                  : 'text-muted-foreground group-hover:text-foreground'
-              )}
-            />
-            {item.name}
-          </Link>
-        )
-      })}
+      {items.map((item) => (
+        <NavLinkItem
+          key={item.href}
+          item={item}
+          active={isActive(pathname, item.href)}
+          onNavigate={onNavigate}
+        />
+      ))}
     </nav>
   )
 }
@@ -172,6 +194,7 @@ function ContractVersionBanner() {
 
 export function AppShell({ children }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const handleCloseMobile = useCallback(() => setMobileOpen(false), [])
   const stats = useDAOStats()
   const pathname = usePathname()
   const mainRef = useRef<HTMLElement>(null)
@@ -323,7 +346,7 @@ export function AppShell({ children }: AppShellProps) {
               <div className="mb-2 px-4">
                 <BrandMark />
               </div>
-              <NavLinks onNavigate={() => setMobileOpen(false)} />
+              <NavLinks onNavigate={handleCloseMobile} />
               <BuildLabel />
             </div>
           </SheetContent>

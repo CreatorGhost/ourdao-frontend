@@ -11,7 +11,9 @@ import {
   InvokeError,
   TransactionPendingError,
   watchTransaction,
+  type DaoWrite,
   type InvokeResult,
+  type ProposalVote,
 } from '@/lib/dao-client'
 import { queryKeys } from '@/lib/query-keys'
 import { announce } from '@/lib/announce'
@@ -31,6 +33,21 @@ const PAUSED_WRITE_MESSAGE =
 // would otherwise be announced a second time on top of ours. react-hot-toast
 // applies its own aria defaults per toast, so this must be passed per call.
 const SILENT_TOAST = { ariaProps: { role: 'status', 'aria-live': 'off' } } as const
+
+/**
+ * Shared, strongly-typed transaction result returned by every confirmed write
+ * action in `src/hooks/dao/writes.ts` (#827).
+ *
+ * Extends {@link InvokeResult} so existing `.hash` and `.returnValue` callers
+ * continue to type-check while explicitly carrying confirmation status and the
+ * block-explorer link.
+ */
+export interface DaoTransactionResult<T = void> extends InvokeResult<T> {
+  readonly status: 'confirmed'
+  readonly hash: string
+  readonly returnValue: T
+  readonly explorerUrl: string | null
+}
 
 type OptimisticUpdate = {
   queryKey: QueryKey
@@ -71,13 +88,13 @@ export function useWriteAction() {
   }, [])
 
   const run = useCallback(
-    async (
+    async <T = void>(
       label: string,
-      fn: (w: ReturnType<typeof daoWrite>) => Promise<InvokeResult>,
+      fn: (w: DaoWrite) => Promise<InvokeResult<T>>,
       invalidates: QueryKey[] = [],
       optimisticUpdates: OptimisticUpdate[] = [],
       options: { allowWhenPaused?: boolean } = {}
-    ) => {
+    ): Promise<DaoTransactionResult<T>> => {
       if (!isConnected || !address) {
         toast.error('Connect your wallet first')
         announce('Connect your wallet first.', 'assertive')
@@ -131,6 +148,13 @@ export function useWriteAction() {
 
       try {
         const res = await fn(daoWrite(address, wrappedSignXDR))
+        const explorerUrl = getTransactionUrl(res.hash)
+        const txResult: DaoTransactionResult<T> = {
+          status: 'confirmed',
+          hash: res.hash,
+          returnValue: res.returnValue,
+          explorerUrl,
+        }
         setSuccess(true)
         announce(`${label} confirmed.`)
         toast.success(
@@ -141,7 +165,7 @@ export function useWriteAction() {
             React.createElement(
               'a',
               {
-                href: getTransactionUrl(res.hash),
+                href: explorerUrl,
                 target: '_blank',
                 rel: 'noopener noreferrer',
                 className: 'underline',
@@ -168,7 +192,7 @@ export function useWriteAction() {
             invalidates.map((queryKey) => queryClient.invalidateQueries({ queryKey }))
           )
         }
-        return res
+        return txResult
       } catch (err) {
         const e = err instanceof Error ? err : new Error(String(err))
 
@@ -317,15 +341,30 @@ export function useEditLoanProposal() {
   return { editLoanProposal, isPending, error, isSuccess, cancelSignature }
 }
 
-/** Delegate the connected member's vote to another active member (#601). */
+/** Delegate or revoke the connected member's vote (#549, #601). */
 export function useDelegateVote() {
   const { run, isPending, isSuccess, error, address, cancelSignature } = useWriteAction()
-  const delegate = (delegatee: string) =>
+  const delegate = (delegatee: string): Promise<DaoTransactionResult<void>> =>
     run('Delegating vote', (w) => w.delegateVote(delegatee), [
       queryKeys.delegate(address!),
       queryKeys.userData(address!),
+      queryKeys.votingWeight(address!),
     ])
-  return { delegate, isPending, error, isSuccess, cancelSignature }
+  const revokeVote = (): Promise<DaoTransactionResult<void>> =>
+    run('Revoking vote delegation', (w) => w.delegateVote(address!), [
+      queryKeys.delegate(address!),
+      queryKeys.userData(address!),
+      queryKeys.votingWeight(address!),
+    ])
+  return {
+    delegate,
+    delegateVote: delegate,
+    revokeVote,
+    isPending,
+    error,
+    isSuccess,
+    cancelSignature,
+  }
 }
 
 export function useVoting() {
@@ -679,41 +718,25 @@ export function useAdminActions() {
   }
 }
 
-// #549 — useDelegateVote: delegate or revoke vote delegation
-export function useDelegateVote() {
-  const { run, isPending, isSuccess, error, cancelSignature } = useWriteAction()
-  const { address } = useWallet()
-  const delegateVote = (delegatee: string) =>
-    run('Delegating vote', (w) => w.delegateVote(delegatee), [
-      queryKeys.delegate(address ?? ''),
-      queryKeys.votingWeight(address ?? ''),
-    ])
-  const revokeVote = () =>
-    address
-      ? run('Revoking vote delegation', (w) => w.delegateVote(address), [
-          queryKeys.delegate(address),
-          queryKeys.votingWeight(address),
-        ])
-      : Promise.resolve()
-  return { delegateVote, revokeVote, isPending, isSuccess, error, cancelSignature }
-export function usePauserActions() {
-  const { run, isPending, isSuccess, error, cancelSignature } = useWriteAction()
-  const setPauser = (pauser: string) =>
-    run('Setting pauser', (w) => w.setPauser(pauser), [queryKeys.daoStats()])
-  const revokePauser = () =>
-    run('Revoking pauser', (w) => w.revokePauser(), [queryKeys.daoStats()])
-  return { setPauser, revokePauser, isPending, isSuccess, error, cancelSignature }
-}
-
 export function usePolicyUpdateActions() {
   const { run, isPending, isSuccess, error, cancelSignature } = useWriteAction()
-  const proposePolicyUpdate = (policy: DaoWrite['proposePolicyUpdate'] extends (p: infer P) => unknown ? P : never) =>
+  const proposePolicyUpdate = (
+    policy: DaoWrite['proposePolicyUpdate'] extends (p: infer P) => unknown ? P : never
+  ): Promise<DaoTransactionResult<void>> =>
     run('Proposing policy update', (w) => w.proposePolicyUpdate(policy), [queryKeys.daoStats()])
-  const executePolicyUpdate = () =>
+  const executePolicyUpdate = (): Promise<DaoTransactionResult<void>> =>
     run('Executing policy update', (w) => w.executePolicyUpdate(), [queryKeys.daoStats()])
-  const cancelPolicyUpdate = () =>
+  const cancelPolicyUpdate = (): Promise<DaoTransactionResult<void>> =>
     run('Cancelling policy update', (w) => w.cancelPolicyUpdate(), [queryKeys.daoStats()])
-  return { proposePolicyUpdate, executePolicyUpdate, cancelPolicyUpdate, isPending, isSuccess, error, cancelSignature }
+  return {
+    proposePolicyUpdate,
+    executePolicyUpdate,
+    cancelPolicyUpdate,
+    isPending,
+    isSuccess,
+    error,
+    cancelSignature,
+  }
 }
 
 /**
@@ -723,9 +746,9 @@ export function usePolicyUpdateActions() {
  */
 export function usePauserActions() {
   const { run, isPending, isSuccess, error, cancelSignature } = useWriteAction()
-  const setPauser = (pauser: string) =>
+  const setPauser = (pauser: string): Promise<DaoTransactionResult<void>> =>
     run('Setting pauser', (w) => w.setPauser(pauser), [queryKeys.daoStats()])
-  const revokePauser = () =>
+  const revokePauser = (): Promise<DaoTransactionResult<void>> =>
     run('Revoking pauser', (w) => w.revokePauser(), [queryKeys.daoStats()])
   return { setPauser, revokePauser, isPending, isSuccess, error, cancelSignature }
 }

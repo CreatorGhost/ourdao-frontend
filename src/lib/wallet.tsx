@@ -18,6 +18,7 @@ import { allWalletScopedQueryKeys } from '@/lib/query-keys'
 import toast from 'react-hot-toast'
 import { NETWORK_PASSPHRASE } from './stellar'
 import { getDefaultWalletAdapter, toError, type WalletAdapter } from './wallet-adapter'
+import { mapWalletKitError } from './wallet-errors'
 
 // Remembers that the last session used a Stellar Wallets Kit wallet (anything
 // other than the default Freighter path) so it can be restored on reload.
@@ -601,7 +602,7 @@ export function WalletProvider({
       await seedKitNetwork()
     } catch (e) {
       logger.error('[Wallet] kit connect failed', { error: String(e) })
-      toast.error(`Could not connect wallet: ${toError(e).message}`)
+      toast.error(mapWalletKitError(e, `Could not connect wallet: ${toError(e).message}`))
     } finally {
       setConnecting(false)
     }

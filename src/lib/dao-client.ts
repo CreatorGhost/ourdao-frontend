@@ -202,9 +202,9 @@ export async function read<M extends ContractMethod, T = unknown>(
   return readContract<T>(CONTRACT_ID, method, ...encodeArgs(method, ...args))
 }
 
-export interface InvokeResult {
-  hash: string
-  returnValue: unknown
+export interface InvokeResult<T = unknown> {
+  readonly hash: string
+  readonly returnValue: T
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -353,12 +353,12 @@ export async function watchTransaction(
 }
 
 /** Prepare, sign, submit, and confirm a state-changing call. */
-export async function invoke(
+export async function invoke<T = unknown>(
   walletAddress: string,
   signXDR: (xdr: string) => Promise<string>,
   method: string,
   ...args: xdr.ScVal[]
-): Promise<InvokeResult> {
+): Promise<InvokeResult<T>> {
   if (!isContractConfigured()) {
     throw new Error('No contract configured (set NEXT_PUBLIC_CONTRACT_ID).')
   }
@@ -488,7 +488,7 @@ export async function invoke(
   const confirmed = result as { returnValue?: xdr.ScVal }
   return {
     hash: sentHash,
-    returnValue: confirmed.returnValue ? scValToNative(confirmed.returnValue) : null,
+    returnValue: (confirmed.returnValue ? scValToNative(confirmed.returnValue) : null) as T,
   }
 }
 
@@ -579,7 +579,7 @@ export const daoRead = {
 
   // #644 — single overview read for a member profile page.
   getMemberOverview: async (
-    address: string,
+    address: string
   ): Promise<{
     member: Raw<Member> | null
     stake: bigint | null
@@ -594,19 +594,10 @@ export const daoRead = {
       read<'get_pending_yield', bigint>('get_pending_yield', { member: address }),
       read<'is_member', boolean>('is_member', { address }),
       read<'name_of', string>('name_of', { owner: address }),
-      read<'get_delegate', string>('get_delegate', { member: address }),
+      readUnbound<string>('get_delegate', new Address(address).toScVal()),
     ])
     return { member, stake, pendingYield, isMember, name, delegate }
   },
-
-  // #549 — delegation reads.
-  getDelegate: (member: string): Promise<string | null> =>
-    read('get_delegate', { member }),
-  getVotingWeight: (member: string): Promise<bigint | null> =>
-    read('get_voting_weight', { member }),
-  getDaoSummary: (): Promise<Record<string, unknown> | null> => read('get_dao_summary'),
-  getMemberOverview: (member: string): Promise<Record<string, unknown> | null> =>
-    read('get_member_overview', { member }),
 }
 
 /** Standard SEP-41 token contract reads. */
@@ -623,12 +614,15 @@ export const tokenRead = {
 // ---------------------------------------------------------------------------
 
 export function daoWrite(address: string, signXDR: (xdr: string) => Promise<string>) {
-  const send = <M extends ContractMethod>(method: M, ...args: CallArgs<M>) =>
-    invoke(address, signXDR, method, ...encodeArgs(method, ...args))
+  const send = <M extends ContractMethod, T = void>(
+    method: M,
+    ...args: CallArgs<M>
+  ): Promise<InvokeResult<T>> =>
+    invoke<T>(address, signXDR, method, ...encodeArgs(method, ...args))
 
   // Same as `send`, for methods the pinned generated bindings do not include yet.
-  const sendUnbound = (method: string, ...args: xdr.ScVal[]) =>
-    invoke(address, signXDR, method, ...args)
+  const sendUnbound = <T = void>(method: string, ...args: xdr.ScVal[]): Promise<InvokeResult<T>> =>
+    invoke<T>(address, signXDR, method, ...args)
 
   return {
     registerMember: () => send('register_member', { member: address }),
@@ -638,7 +632,7 @@ export function daoWrite(address: string, signXDR: (xdr: string) => Promise<stri
     // `metadataCid` is the optional off-chain metadata pointer the contract
     // stores with the proposal.
     requestLoan: (amount: bigint | number, metadataCid?: string) =>
-      send('request_loan', {
+      send<'request_loan', number | bigint>('request_loan', {
         borrower: address,
         amount: BigInt(amount),
         metadata_cid: metadataCid,
@@ -669,26 +663,19 @@ export function daoWrite(address: string, signXDR: (xdr: string) => Promise<stri
     markLoanDefaulted: (loanId: number) => send('mark_loan_defaulted', { loan_id: loanId }),
 
     // Permissionless: moves a loan proposal out of "voting" once its window has
-    // passed (#606). Takes only the proposal id.
+    // passed (#606, #612). Takes only the proposal id.
     expireLoanProposal: (proposalId: number) =>
       send('expire_loan_proposal', { proposal_id: proposalId }),
-    // Permissionless: same transition for a treasury proposal (#606).
+    // Permissionless: same transition for a treasury proposal (#606, #612).
     expireTreasuryProposal: (proposalId: number) =>
       send('expire_treasury_proposal', { proposal_id: proposalId }),
 
     // Permissionless and idempotent from `ApprovedPendingDisbursement`: completes
     // an approved loan once the treasury can cover it (#540).
-    // Contract errors (contracts/dao/src/loans.rs, `disburse_approved_loan`):
-    //   NotInitialized (2) and Paused (6) from the init and pause guards,
-    //   ProposalNotFound (30) when no loan proposal has this id,
-    //   NotInVotingPhase (33) when the proposal is not ApprovedPendingDisbursement,
-    //   ExceedsTreasuryRatio (40) when the loan exceeds the allowed treasury share,
-    //   InsufficientTreasury (41) when the treasury cannot cover the amount yet.
     disburseApprovedLoan: (proposalId: number) =>
       send('disburse_approved_loan', { proposal_id: proposalId }),
 
-    // Same, for an approved treasury withdrawal (#540). Rejects with
-    // `ProposalNotFound`, `NotInVotingPhase`, `Paused` or `InsufficientTreasury`.
+    // Same, for an approved treasury withdrawal (#540).
     executeTreasuryProposal: (proposalId: number) =>
       send('execute_treasury_proposal', { proposal_id: proposalId }),
 
@@ -698,7 +685,7 @@ export function daoWrite(address: string, signXDR: (xdr: string) => Promise<stri
       reason: string,
       isPrivate: boolean
     ) =>
-      send('propose_treasury_withdrawal', {
+      send<'propose_treasury_withdrawal', number | bigint>('propose_treasury_withdrawal', {
         proposer: address,
         amount: BigInt(amount),
         destination,
@@ -713,8 +700,6 @@ export function daoWrite(address: string, signXDR: (xdr: string) => Promise<stri
         proposal_id: proposalId,
         support,
       }),
-    expireTreasuryProposal: (proposalId: number) =>
-      send('expire_treasury_proposal', { proposal_id: proposalId }),
 
     stake: (amount: bigint | number) => send('stake', { member: address, amount: BigInt(amount) }),
     unstake: (amount: bigint | number) =>
@@ -749,19 +734,6 @@ export function daoWrite(address: string, signXDR: (xdr: string) => Promise<stri
         content_hash: bytes(contentHash),
       }),
 
-    // Not in the pinned generated bindings yet; encoded by hand (#601, #605).
-    delegateVote: (delegatee: string) =>
-      sendUnbound(
-        'delegate_vote',
-        new Address(address).toScVal(),
-        new Address(delegatee).toScVal()
-      ),
-    // A proposer may withdraw their own proposal during its editing window (#605).
-    cancelLoanProposal: (proposalId: number) =>
-      sendUnbound('cancel_loan_proposal', new Address(address).toScVal(), xdr.ScVal.scvU32(proposalId)),
-    cancelTreasuryProposal: (proposalId: number) =>
-      sendUnbound('cancel_treasury_proposal', new Address(address).toScVal(), xdr.ScVal.scvU32(proposalId)),
-
     // Admin-only entrypoints. The contract itself enforces the admin check
     // (`util::require_admin`) — `address` here is the connected wallet acting
     // as `caller`, not necessarily an admin; a non-admin call simply fails
@@ -785,16 +757,21 @@ export function daoWrite(address: string, signXDR: (xdr: string) => Promise<stri
     setPauser: (pauser: string) => send('set_pauser', { caller: address, pauser }),
     revokePauser: () => send('revoke_pauser', { caller: address }),
 
-    // Governed loan-policy update flow (#553)
-
-    // Permissionless keeper call: persists the expired transition for a loan
-    // proposal whose voting window has passed without reaching quorum (#612).
-    expireLoanProposal: (proposalId: number) =>
-      send('expire_loan_proposal', { proposal_id: proposalId }),
-
-    // Permissionless keeper call: same as above but for treasury proposals (#612).
-    expireTreasuryProposal: (proposalId: number) =>
-      send('expire_treasury_proposal', { proposal_id: proposalId }),
+    // Token whitelist controls (#623) — not yet in pinned bindings.
+    proposeTokenAddition: (token: string) =>
+      sendUnbound(
+        'propose_token_addition',
+        new Address(address).toScVal(),
+        new Address(token).toScVal()
+      ),
+    executeTokenAddition: (token: string) =>
+      sendUnbound(
+        'execute_token_addition',
+        new Address(address).toScVal(),
+        new Address(token).toScVal()
+      ),
+    removeToken: (token: string) =>
+      sendUnbound('remove_token', new Address(address).toScVal(), new Address(token).toScVal()),
 
     // Batch-vote on multiple loan proposals in a single transaction (#613).
     // The contract applies each vote atomically and returns on the first error,
@@ -806,23 +783,6 @@ export function daoWrite(address: string, signXDR: (xdr: string) => Promise<stri
       }
       return send('vote_batch', { voter: address, votes })
     },
-
-    // Cancel a loan proposal while it is still in the editing phase (#609).
-    // Uses invoke directly because cancel_loan_proposal is not yet in the
-    // generated bindings spec; args match the contract's (borrower, proposal_id).
-    cancelLoanProposal: (proposalId: number) =>
-      invoke(address, signXDR, 'cancel_loan_proposal',
-        new Address(address).toScVal(),
-        xdr.ScVal.scvU32(proposalId),
-      ),
-
-    // Cancel a treasury proposal while it is still in the editing window (#609).
-    // Same approach as cancelLoanProposal above.
-    cancelTreasuryProposal: (proposalId: number) =>
-      invoke(address, signXDR, 'cancel_treasury_proposal',
-        new Address(address).toScVal(),
-        xdr.ScVal.scvU32(proposalId),
-      ),
   }
 }
 

@@ -6,7 +6,9 @@
  * for pages that need custom layout around the connect/account state.
  */
 import type { ReactNode } from 'react'
+import toast from 'react-hot-toast'
 import { useWallet } from '@/lib/wallet'
+import { mapWalletKitError } from '@/lib/wallet-errors'
 import { formatStellarAddress } from '@/lib/stellar'
 import { Button } from '@/components/ui/button'
 
@@ -22,6 +24,23 @@ interface CustomRenderProps {
 function ConnectButton() {
   const { address, isConnected, connect, connectWithKit, disconnect, connecting } = useWallet()
 
+  const handleConnect = async () => {
+    try {
+      await connect()
+    } catch (err) {
+      toast.error(mapWalletKitError(err))
+    }
+  }
+
+  const handleConnectWithKit = async () => {
+    if (!connectWithKit) return
+    try {
+      await connectWithKit()
+    } catch (err) {
+      toast.error(mapWalletKitError(err))
+    }
+  }
+
   if (isConnected && address) {
     return (
       <Button variant="outline" onClick={disconnect} title={address}>
@@ -31,11 +50,11 @@ function ConnectButton() {
   }
   return (
     <div className="flex items-center gap-1">
-      <Button onClick={connect} disabled={connecting}>
+      <Button onClick={handleConnect} disabled={connecting}>
         {connecting ? 'Connecting…' : 'Connect Wallet'}
       </Button>
-      {connectWithKit && (
-        <Button variant="ghost" size="sm" onClick={connectWithKit} disabled={connecting}>
+      {typeof connectWithKit === 'function' && (
+        <Button variant="ghost" size="sm" onClick={handleConnectWithKit} disabled={connecting}>
           More wallets
         </Button>
       )}

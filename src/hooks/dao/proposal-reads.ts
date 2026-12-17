@@ -23,13 +23,12 @@ import { useStreamPolling } from '@/hooks/useLiveEvents'
 /** All loan proposals (newest first), read live from the contract, paginated. */
 export function useLoanProposals() {
   const backendConfigured = isBackendConfigured()
+  const refetchInterval = useStreamPolling(backendConfigured)
   const {
     data: stats,
     isError: countError,
     refetch: refetchCount,
   } = useQuery({
-  const refetchInterval = useStreamPolling(backendConfigured)
-  const { data: stats, isError: countError, refetch: refetchCount } = useQuery({
     queryKey: queryKeys.backendStats(),
     enabled: backendConfigured,
     queryFn: ({ signal }) => backend.getStats({ signal }),
@@ -147,13 +146,12 @@ export function useLoan(id: number, enabled: boolean) {
 /** All treasury withdrawal proposals (newest first), read live from the contract, paginated. */
 export function useTreasuryProposals() {
   const backendConfigured = isBackendConfigured()
+  const refetchInterval = useStreamPolling(backendConfigured)
   const {
     data: stats,
     isError: countError,
     refetch: refetchCount,
   } = useQuery({
-  const refetchInterval = useStreamPolling(backendConfigured)
-  const { data: stats, isError: countError, refetch: refetchCount } = useQuery({
     queryKey: queryKeys.backendStats(),
     enabled: backendConfigured,
     queryFn: ({ signal }) => backend.getStats({ signal }),

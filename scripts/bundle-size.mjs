@@ -4,7 +4,8 @@
 // build no longer prints a per-route size table (removed in v16.0.0), so this
 // reads the built static assets directly instead of parsing build output.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { extname, join, relative } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { analyse, findDuplicateVersions } from './bundle-composition.mjs'
 
@@ -19,9 +20,134 @@ const COMPOSITION_BASELINE_FILE = 'bundle-composition-baseline.json'
 
 // A regression only fails the build once it clears both the relative and
 // absolute floor -- this keeps content-hash-only rebuilds and few-KB noise
-// from tripping the check, while still catching real regressions.
-const MAX_RELATIVE_INCREASE = 0.05 // 5%
-const MIN_ABSOLUTE_INCREASE_BYTES = 10 * 1024 // 10 KB gzip
+// from tripping the check, while still catching real regressions (#826).
+export const DEFAULT_BUDGET = {
+  maxRelativeIncrease: 0.05, // 5% total gzip growth
+  minAbsoluteIncreaseBytes: 10 * 1024, // 10 KB gzip floor
+  maxRouteRelativeIncrease: 0.1, // 10% per-route/chunk growth
+  minRouteAbsoluteIncreaseBytes: 5 * 1024, // 5 KB gzip floor per route/chunk
+  maxTotalGzipBytes: null, // Optional absolute ceiling in bytes
+}
+
+function parseOptionalNumber(raw, fallback) {
+  if (raw === undefined || raw === null || raw === '') return fallback
+  const parsed = Number(raw)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+}
+
+/**
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function loadBudgetConfig(env = process.env) {
+  return {
+    maxRelativeIncrease: parseOptionalNumber(
+      env.BUNDLE_MAX_RELATIVE_INCREASE,
+      DEFAULT_BUDGET.maxRelativeIncrease
+    ),
+    minAbsoluteIncreaseBytes: parseOptionalNumber(
+      env.BUNDLE_MIN_ABSOLUTE_INCREASE_BYTES,
+      DEFAULT_BUDGET.minAbsoluteIncreaseBytes
+    ),
+    maxRouteRelativeIncrease: parseOptionalNumber(
+      env.BUNDLE_MAX_ROUTE_RELATIVE_INCREASE,
+      DEFAULT_BUDGET.maxRouteRelativeIncrease
+    ),
+    minRouteAbsoluteIncreaseBytes: parseOptionalNumber(
+      env.BUNDLE_MIN_ROUTE_INCREASE_BYTES,
+      DEFAULT_BUDGET.minRouteAbsoluteIncreaseBytes
+    ),
+    maxTotalGzipBytes: parseOptionalNumber(
+      env.BUNDLE_MAX_TOTAL_GZIP_BYTES,
+      DEFAULT_BUDGET.maxTotalGzipBytes
+    ),
+  }
+}
+
+/**
+ * Normalizes a static chunk path by stripping content hashes so the same
+ * logical route/chunk bucket can be compared across builds.
+ */
+export function normalizeAssetBucket(relPath) {
+  const posix = relPath.replaceAll('\\', '/')
+  // Next.js App Router / Turbopack emits chunks under chunks/app/<route>/... or chunks/<name>-<hash>.js
+  const appMatch = posix.match(/chunks\/app\/(.+?)\/[^/]+$/)
+  if (appMatch) return `route:/${appMatch[1]}`
+  if (posix.startsWith('chunks/app/')) return 'route:/'
+  const ext = extname(posix)
+  const dir = posix.includes('/') ? posix.slice(0, posix.lastIndexOf('/')) : 'root'
+  return `${dir}/*${ext}`
+}
+
+export function measureStaticAssets(staticDir = STATIC_DIR) {
+  const files = walk(staticDir)
+  let rawBytes = 0
+  let gzipBytes = 0
+  /** @type {Record<string, number>} */
+  const routes = {}
+  for (const file of files) {
+    const buf = readFileSync(file)
+    const raw = buf.length
+    const gzip = gzipSync(buf, { level: 9 }).length
+    rawBytes += raw
+    gzipBytes += gzip
+    const bucket = normalizeAssetBucket(relative(staticDir, file))
+    routes[bucket] = (routes[bucket] ?? 0) + gzip
+  }
+  return { fileCount: files.length, rawBytes, gzipBytes, routes }
+}
+
+/**
+ * Evaluates current bundle measurements against an optional baseline and budget.
+ * Returns a structured verdict with human-readable violation messages so CI and
+ * unit tests share one authoritative budget check (#826).
+ */
+export function evaluateBudget(current, baseline, budget = loadBudgetConfig()) {
+  const violations = []
+  const deltaGzip = baseline ? current.gzipBytes - baseline.gzipBytes : 0
+  const deltaRaw = baseline ? current.rawBytes - baseline.rawBytes : 0
+  const deltaPct = baseline && baseline.gzipBytes > 0 ? deltaGzip / baseline.gzipBytes : 0
+
+  if (budget.maxTotalGzipBytes && current.gzipBytes > budget.maxTotalGzipBytes) {
+    violations.push(
+      `Total gzip size ${formatKB(current.gzipBytes)} exceeds hard ceiling of ${formatKB(budget.maxTotalGzipBytes)}.`
+    )
+  }
+
+  if (
+    baseline &&
+    deltaGzip > budget.minAbsoluteIncreaseBytes &&
+    deltaPct > budget.maxRelativeIncrease
+  ) {
+    violations.push(
+      `Gzip size grew ${(deltaPct * 100).toFixed(1)}% (+${formatKB(deltaGzip)}), over the ${(budget.maxRelativeIncrease * 100).toFixed(0)}% / ${formatKB(budget.minAbsoluteIncreaseBytes)} budget.`
+    )
+  }
+
+  const routeRegressions = []
+  if (baseline?.routes && current.routes) {
+    for (const [bucket, currentBytes] of Object.entries(current.routes)) {
+      const baseBytes = baseline.routes[bucket]
+      if (typeof baseBytes !== 'number' || baseBytes <= 0) continue
+      const diff = currentBytes - baseBytes
+      const pct = diff / baseBytes
+      if (diff > budget.minRouteAbsoluteIncreaseBytes && pct > budget.maxRouteRelativeIncrease) {
+        routeRegressions.push({ bucket, baseBytes, currentBytes, diff, pct })
+        violations.push(
+          `Bucket \`${bucket}\` grew ${(pct * 100).toFixed(1)}% (+${formatKB(diff)}), over the ${(budget.maxRouteRelativeIncrease * 100).toFixed(0)}% / ${formatKB(budget.minRouteAbsoluteIncreaseBytes)} per-route budget.`
+        )
+      }
+    }
+  }
+
+  return {
+    passed: violations.length === 0,
+    deltaGzip,
+    deltaRaw,
+    deltaPct,
+    routeRegressions,
+    violations,
+  }
+}
 
 function walk(dir) {
   const out = []
@@ -42,24 +168,18 @@ function measure() {
     console.error(`${STATIC_DIR} not found -- run \`npm run build\` first.`)
     process.exit(1)
   }
-  const files = walk(STATIC_DIR)
-  let rawBytes = 0
-  let gzipBytes = 0
-  for (const file of files) {
-    const buf = readFileSync(file)
-    rawBytes += buf.length
-    gzipBytes += gzipSync(buf, { level: 9 }).length
-  }
+  const measured = measureStaticAssets(STATIC_DIR)
   const stats = {
     generatedAt: new Date().toISOString(),
     sha: process.env.GITHUB_SHA ?? null,
-    fileCount: files.length,
-    rawBytes,
-    gzipBytes,
+    fileCount: measured.fileCount,
+    rawBytes: measured.rawBytes,
+    gzipBytes: measured.gzipBytes,
+    routes: measured.routes,
   }
   writeFileSync(CURRENT_FILE, JSON.stringify(stats, null, 2))
   console.log(
-    `Measured ${files.length} static asset(s): ${formatKB(rawBytes)} raw / ${formatKB(gzipBytes)} gzip`
+    `Measured ${measured.fileCount} static asset(s): ${formatKB(measured.rawBytes)} raw / ${formatKB(measured.gzipBytes)} gzip`
   )
 
   // Composition needs the browser source maps that ANALYZE_BUNDLE=1 turns on
@@ -104,10 +224,12 @@ function report() {
     console.error(`${CURRENT_FILE} not found -- run \`measure\` first.`)
     process.exit(1)
   }
+  const budget = loadBudgetConfig()
   const current = JSON.parse(readFileSync(CURRENT_FILE, 'utf8'))
   const lines = ['## Bundle size', '']
 
   if (!existsSync(BASELINE_FILE)) {
+    const ceilingCheck = evaluateBudget(current, null, budget)
     lines.push(
       'No baseline from `main` yet -- reporting current size only.',
       '',
@@ -116,17 +238,20 @@ function report() {
       `| Static assets (gzip) | ${formatKB(current.gzipBytes)} |`,
       `| Static assets (raw) | ${formatKB(current.rawBytes)} |`
     )
+    if (!ceilingCheck.passed) {
+      lines.push('', ...ceilingCheck.violations.map((v) => `**${v}**`))
+    }
     appendComposition()
     const text = lines.join('\n')
     console.log(text)
     appendSummary(text)
+    if (!ceilingCheck.passed) process.exit(1)
     return
   }
 
   const baseline = JSON.parse(readFileSync(BASELINE_FILE, 'utf8'))
-  const deltaGzip = current.gzipBytes - baseline.gzipBytes
-  const deltaRaw = current.rawBytes - baseline.rawBytes
-  const deltaPct = baseline.gzipBytes === 0 ? 0 : deltaGzip / baseline.gzipBytes
+  const verdict = evaluateBudget(current, baseline, budget)
+  const { deltaGzip, deltaRaw, deltaPct } = verdict
   const sign = (n) => (n >= 0 ? '+' : '')
 
   lines.push(
@@ -137,15 +262,16 @@ function report() {
     ''
   )
 
-  const failed = deltaGzip > MIN_ABSOLUTE_INCREASE_BYTES && deltaPct > MAX_RELATIVE_INCREASE
-  if (failed) {
+  if (!verdict.passed) {
+    for (const violation of verdict.violations) {
+      lines.push(`**${violation}**`)
+    }
     lines.push(
-      `**Gzip size grew ${(deltaPct * 100).toFixed(1)}%, over the ${(MAX_RELATIVE_INCREASE * 100).toFixed(0)}% / ${formatKB(MIN_ABSOLUTE_INCREASE_BYTES)} budget.** ` +
-        "If that's expected, say why in the PR description; if not, check for an unintentionally bundled dependency."
+      "If that's expected, say why in the PR description; if not, check for an unintentionally bundled dependency."
     )
   } else {
     lines.push(
-      `Within budget (fails only above +${(MAX_RELATIVE_INCREASE * 100).toFixed(0)}% *and* +${formatKB(MIN_ABSOLUTE_INCREASE_BYTES)} gzip).`
+      `Within budget (fails only above +${(budget.maxRelativeIncrease * 100).toFixed(0)}% *and* +${formatKB(budget.minAbsoluteIncreaseBytes)} gzip total, or +${(budget.maxRouteRelativeIncrease * 100).toFixed(0)}% *and* +${formatKB(budget.minRouteAbsoluteIncreaseBytes)} per route bucket).`
     )
   }
 
@@ -155,7 +281,7 @@ function report() {
   console.log(text)
   appendSummary(text)
 
-  if (failed) process.exit(1)
+  if (!verdict.passed) process.exit(1)
 }
 
 /**
@@ -302,11 +428,16 @@ function composition() {
   appendSummary(text)
 }
 
-const command = process.argv[2]
-if (command === 'measure') measure()
-else if (command === 'report') report()
-else if (command === 'composition') composition()
-else {
-  console.error('Usage: bundle-size.mjs <measure|report|composition>')
-  process.exit(1)
+const isDirectRun =
+  typeof process.argv[1] === 'string' && import.meta.url === pathToFileURL(process.argv[1]).href
+
+if (isDirectRun) {
+  const command = process.argv[2]
+  if (command === 'measure') measure()
+  else if (command === 'report') report()
+  else if (command === 'composition') composition()
+  else {
+    console.error('Usage: bundle-size.mjs <measure|report|composition>')
+    process.exit(1)
+  }
 }
