@@ -89,9 +89,14 @@ jobs:
             body += jobs.map(([label, key]) => `- ${icon(results[key])} **${label}**`).join('\n');
             body += `\n\n[Full run details](${runUrl})`;
 
+            const runAttempt = Number(run.run_attempt ?? 1);
+
             if (failed.length > 0) {
               body += `\n\nFix the failing check(s) above. Reproduce locally:\n`;
               body += failed.map(([, , , cmd]) => `- \`${cmd}\``).join('\n');
+            } else if (runAttempt > 1) {
+              const priorFailures = runAttempt - 1;
+              body += `\n\nAll checks passed (after ${priorFailures} prior failed attempt${priorFailures === 1 ? '' : 's'} on this run).`;
             } else {
               body += `\n\nAll checks passed.`;
             }

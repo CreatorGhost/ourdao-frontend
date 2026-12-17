@@ -12,9 +12,20 @@ set -euo pipefail
 
 spec="src/lib/generated/backend-openapi.json"
 out="src/lib/generated/backend-api.ts"
+contract_bindings="src/lib/generated/dao-bindings.ts"
 check=false
 if [[ "${1:-}" == "--check" ]]; then
   check=true
+fi
+
+if [[ ! -f "$spec" ]]; then
+  echo "error: $spec is missing." >&2
+  exit 1
+fi
+
+if [[ "$check" == false && ! -f "$contract_bindings" ]]; then
+  echo "error: $contract_bindings is missing. Run 'npm run gen:contract -- <path-to-ourdao_dao.wasm>' first before running 'npm run gen:backend'." >&2
+  exit 1
 fi
 
 tmp_dir="$(mktemp -d)"

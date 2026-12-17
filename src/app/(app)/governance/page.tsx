@@ -35,8 +35,13 @@ import { LoadError } from '@/components/LoadError'
 import { useAnnounceLoad } from '@/lib/useAnnounceLoad'
 import { formatToken, formatThreshold } from '@/lib/utils'
 import { AddressLink } from '@/components/AddressLink'
-import { PROPOSAL_STATUS_LABELS, PROPOSAL_STATUS_AWAITING_FUNDS, GOVERNANCE_PERIOD_FALLBACKS } from '@/constants'
+import {
+  PROPOSAL_STATUS_LABELS,
+  PROPOSAL_STATUS_AWAITING_FUNDS,
+  GOVERNANCE_PERIOD_FALLBACKS,
+} from '@/constants'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
+import { ProposalText } from '@/components/ProposalText'
 import { useNow } from '@/hooks/useNow'
 
 function StatusBadge({ status }: { status: number }) {
@@ -162,7 +167,12 @@ function LoanProposalRow({
         )}
         {canVote && p.status === 2 && hasVoted && <AlreadyVotedLabel />}
         {canFinalize && (
-          <Button size="sm" variant="outline" disabled={finalizing} onClick={() => onFinalize(p.id)}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={finalizing}
+            onClick={() => onFinalize(p.id)}
+          >
             Finalize
           </Button>
         )}
@@ -205,7 +215,9 @@ function TreasuryProposalRow({
     <li className="flex flex-wrap items-start justify-between gap-3 py-4">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
-          <p className="text-foreground font-medium">{p.title}</p>
+          <p className="text-foreground font-medium">
+            <ProposalText text={p.title} />
+          </p>
           {p.isPrivate && (
             <Badge variant="secondary" className="text-xs">
               Private · voting unavailable until commit-reveal
@@ -232,7 +244,12 @@ function TreasuryProposalRow({
         )}
         {canVote && p.status === 2 && !p.isPrivate && hasVoted && <AlreadyVotedLabel />}
         {canFinalize && (
-          <Button size="sm" variant="outline" disabled={finalizing} onClick={() => onFinalize(p.id)}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={finalizing}
+            onClick={() => onFinalize(p.id)}
+          >
             Finalize
           </Button>
         )}
