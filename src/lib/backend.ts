@@ -33,13 +33,24 @@ import type { paths } from './generated/backend-api'
 
 export { BACKEND_URL, isBackendConfigured }
 
+export const REQUEST_ID_HEADER = 'x-request-id'
+
+export function createRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID().slice(0, 12)
+  }
+  return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+}
+
 /** A configured backend could not be read (network failure or non-2xx). */
 export class BackendError extends Error {
   readonly status: number | null
-  constructor(message: string, status: number | null = null) {
+  readonly requestId?: string
+  constructor(message: string, status: number | null = null, requestId?: string) {
     super(message)
     this.name = 'BackendError'
     this.status = status
+    this.requestId = requestId
   }
 }
 
@@ -146,7 +157,9 @@ export const isBackendStatsHistoryDay = (value: unknown): value is BackendStatsH
   )
 }
 
-export const isBackendStatsHistoryResponse = (value: unknown): value is { data: BackendStatsHistoryDay[] } => {
+export const isBackendStatsHistoryResponse = (
+  value: unknown
+): value is { data: BackendStatsHistoryDay[] } => {
   if (!isRecord(value)) return false
   return Array.isArray(value.data) && value.data.every(isBackendStatsHistoryDay)
 }
@@ -192,9 +205,7 @@ export interface FailedEventReEvaluationResult {
 export const isFailedEventReEvaluationResult = (
   value: unknown
 ): value is FailedEventReEvaluationResult =>
-  isRecord(value) &&
-  (isNumber(value.eventId) || isString(value.eventId)) &&
-  isString(value.status)
+  isRecord(value) && (isNumber(value.eventId) || isString(value.eventId)) && isString(value.status)
 
 export type FailedEventResolution = 'resolved' | 'ignored'
 
@@ -210,8 +221,7 @@ export interface FailedEventBatchResolveResult {
 
 export const isFailedEventBatchResolveResult = (
   value: unknown
-): value is FailedEventBatchResolveResult =>
-  isRecord(value) && isNumber(value.resolved)
+): value is FailedEventBatchResolveResult => isRecord(value) && isNumber(value.resolved)
 
 /** The backend rejects batches above this; fail before spending a signature. */
 export const MAX_FAILED_EVENTS_PER_BATCH = 500
@@ -472,6 +482,8 @@ function combineSignals(
   return { signal: controller.signal, cleanup }
 }
 
+const inFlightGets = new Map<string, Promise<unknown>>()
+
 async function get<T>(
   path: string,
   fallback: T,
@@ -481,61 +493,83 @@ async function get<T>(
   // Preview mode: nothing to read from, so the empty fallback is the truth.
   if (!isBackendConfigured()) return fallback
   const base = process.env.NEXT_PUBLIC_BACKEND_URL || ''
-
   const userSignal = options instanceof AbortSignal ? options : options?.signal
-  const timeoutMs =
-    options && !(options instanceof AbortSignal) && options.timeoutMs !== undefined
-      ? options.timeoutMs
-      : DEFAULT_BACKEND_TIMEOUT_MS
+  const dedupeKey = !userSignal ? `${base}${path}` : null
+  if (dedupeKey && inFlightGets.has(dedupeKey)) {
+    return inFlightGets.get(dedupeKey) as Promise<T>
+  }
 
-  const { signal, cleanup } = combineSignals(timeoutMs, userSignal)
+  const run = (async (): Promise<T> => {
+    const requestId = createRequestId()
+    const timeoutMs =
+      options && !(options instanceof AbortSignal) && options.timeoutMs !== undefined
+        ? options.timeoutMs
+        : DEFAULT_BACKEND_TIMEOUT_MS
 
-  let res: Response
-  try {
-    res = await fetch(`${base}${path}`, {
-      headers: { accept: 'application/json' },
-      // Indexed data changes often; never serve a stale cache.
-      cache: 'no-store',
-      signal,
-    })
-  } catch (cause) {
-    if (signal.aborted) {
-      const msg =
-        signal.reason instanceof Error
-          ? signal.reason.message
-          : String(signal.reason ?? 'Request aborted or timed out')
-      throw new BackendError(msg)
+    const { signal, cleanup } = combineSignals(timeoutMs, userSignal)
+
+    let res: Response
+    try {
+      res = await fetch(`${base}${path}`, {
+        headers: { accept: 'application/json', [REQUEST_ID_HEADER]: requestId },
+        // Indexed data changes often; never serve a stale cache.
+        cache: 'no-store',
+        signal,
+      })
+    } catch (cause) {
+      if (signal.aborted) {
+        const msg =
+          signal.reason instanceof Error
+            ? signal.reason.message
+            : String(signal.reason ?? 'Request aborted or timed out')
+        throw new BackendError(msg, null, requestId)
+      }
+      // Backend down / CORS / network.
+      throw new BackendError(
+        `Backend unreachable: ${cause instanceof Error ? cause.message : String(cause)}`,
+        null,
+        requestId
+      )
+    } finally {
+      cleanup()
     }
-    // Backend down / CORS / network.
-    throw new BackendError(
-      `Backend unreachable: ${cause instanceof Error ? cause.message : String(cause)}`
-    )
-  } finally {
-    cleanup()
+    if (!res.ok) throw new BackendError(`Backend responded ${res.status}`, res.status, requestId)
+    let body: unknown
+    try {
+      body = await res.json()
+    } catch (cause) {
+      // A proxy error page or an HTML 200 is not JSON; surfacing it as a
+      // BackendError keeps "the indexer changed shape" and "the indexer is
+      // broken" on the same code path instead of a raw SyntaxError (#363).
+      throw new BackendError(
+        `Backend response for ${path} was not valid JSON: ${
+          cause instanceof Error ? cause.message : String(cause)
+        }`,
+        null,
+        requestId
+      )
+    }
+    // Every call site passes a validator; it was previously accepted as a third
+    // argument and then dropped on the floor, so a drifted response shape was
+    // cast straight into the caller's type (#306). Rejecting it here means the
+    // consumer's `isError` state can stand in for "the indexer changed shape"
+    // instead of rendering half-parsed rows.
+    if (validate && !validate(body)) {
+      throw new BackendError(
+        `Backend response for ${path} did not match the expected shape`,
+        null,
+        requestId
+      )
+    }
+    return body as T
+  })().finally(() => {
+    if (dedupeKey) inFlightGets.delete(dedupeKey)
+  })
+
+  if (dedupeKey) {
+    inFlightGets.set(dedupeKey, run)
   }
-  if (!res.ok) throw new BackendError(`Backend responded ${res.status}`, res.status)
-  let body: unknown
-  try {
-    body = await res.json()
-  } catch (cause) {
-    // A proxy error page or an HTML 200 is not JSON; surfacing it as a
-    // BackendError keeps "the indexer changed shape" and "the indexer is
-    // broken" on the same code path instead of a raw SyntaxError (#363).
-    throw new BackendError(
-      `Backend response for ${path} was not valid JSON: ${
-        cause instanceof Error ? cause.message : String(cause)
-      }`
-    )
-  }
-  // Every call site passes a validator; it was previously accepted as a third
-  // argument and then dropped on the floor, so a drifted response shape was
-  // cast straight into the caller's type (#306). Rejecting it here means the
-  // consumer's `isError` state can stand in for "the indexer changed shape"
-  // instead of rendering half-parsed rows.
-  if (validate && !validate(body)) {
-    throw new BackendError(`Backend response for ${path} did not match the expected shape`)
-  }
-  return body as T
+  return run
 }
 
 // --- Authenticated mutation helper -------------------------------------------
@@ -560,7 +594,12 @@ export type MutationFailureReason =
  */
 export type MutationResult =
   | { ok: true; status: number }
-  | { ok: false; status: number | null; reason: MutationFailureReason; message: string }
+  | {
+      ok: false
+      status: number | null
+      reason: MutationFailureReason
+      message: string
+    }
 
 /** The failure arm of {@link MutationResult}, named so callers can accept just
  *  the case they handle. */
@@ -657,6 +696,7 @@ async function patch(
     }
   }
 
+  const requestId = createRequestId()
   const base = process.env.NEXT_PUBLIC_BACKEND_URL || ''
   let res: Response
   try {
@@ -666,6 +706,7 @@ async function patch(
         // Must match the backend's `extractAuthHeaders` exactly: the scheme
         // prefix, then three colon-separated fields.
         Authorization: buildAuthHeader(auth),
+        [REQUEST_ID_HEADER]: requestId,
       },
       cache: 'no-store',
       signal,
@@ -731,9 +772,7 @@ async function signedPost<T>(
     } catch (err) {
       throw err instanceof AuthError
         ? new BackendError(err.message, err.status)
-        : new BackendError(
-            err instanceof Error ? err.message : 'Could not obtain a signature.'
-          )
+        : new BackendError(err instanceof Error ? err.message : 'Could not obtain a signature.')
     }
 
     let res: Response
@@ -763,7 +802,8 @@ async function signedPost<T>(
 
     const payload: unknown = await res.json().catch(() => null)
     if (!res.ok && !acceptResponse?.(res.status, payload)) {
-      const detail = isRecord(payload) && isString(payload.error) && payload.error ? payload.error : null
+      const detail =
+        isRecord(payload) && isString(payload.error) && payload.error ? payload.error : null
       throw new BackendError(detail ?? `Backend responded ${res.status}`, res.status)
     }
     if (!validate(payload)) {
@@ -908,8 +948,7 @@ export const backend = {
         undefined,
         isFailedEventReEvaluationResult,
         options,
-        (status, body) =>
-          status === 422 && isRecord(body) && body.status === 'still_failing'
+        (status, body) => status === 422 && isRecord(body) && body.status === 'still_failing'
       )
     ),
 
@@ -923,7 +962,11 @@ export const backend = {
       signedPost<FailedEventBatchResolveResult>(
         '/api/admin/failed-events/batch-resolve',
         signer,
-        { ids: input.ids, resolution: input.resolution, ...(input.note ? { note: input.note } : {}) },
+        {
+          ids: input.ids,
+          resolution: input.resolution,
+          ...(input.note ? { note: input.note } : {}),
+        },
         isFailedEventBatchResolveResult,
         options
       )
@@ -987,13 +1030,21 @@ export const backend = {
   /** Admin audit log — records of admin actions like pause/unpause, admin
    *  add/remove, threshold changes, reorg clears. Distinct from the raw event
    *  log served by getAdminLog. */
-  getAuditLog: (limit = 100, options?: BackendRequestOptions | AbortSignal) =>
-    get<BackendAuditLogEntry[]>(
-      `/api/admin/audit-log?limit=${limit}`,
+  getAuditLog: (
+    limit = 20,
+    offsetOrOptions?: number | BackendRequestOptions | AbortSignal,
+    maybeOptions?: BackendRequestOptions | AbortSignal
+  ) => {
+    const offset = typeof offsetOrOptions === 'number' ? offsetOrOptions : undefined
+    const opts = typeof offsetOrOptions === 'number' ? maybeOptions : offsetOrOptions
+    const query = offset !== undefined ? `limit=${limit}&offset=${offset}` : `limit=${limit}`
+    return get<BackendAuditLogEntry[]>(
+      `/api/admin/audit-log?${query}`,
       [],
       arrayOf(isBackendAuditLogEntry),
-      options
-    ),
+      opts
+    )
+  },
 
   /** Re-evaluate a single quarantined/failed event. Requires a signed
    *  StellarSignature header (#555). */
@@ -1001,14 +1052,13 @@ export const backend = {
     id: number | string,
     signer: AuthSigner,
     options?: BackendRequestOptions | AbortSignal
-  ) => post(`/api/admin/failed-events/${encodeURIComponent(String(id))}/re-evaluate`, signer, options),
+  ) =>
+    post(`/api/admin/failed-events/${encodeURIComponent(String(id))}/re-evaluate`, signer, options),
 
   /** Batch-resolve all quarantined/failed events. Requires a signed
    *  StellarSignature header (#555). */
-  batchResolveFailedEvents: (
-    signer: AuthSigner,
-    options?: BackendRequestOptions | AbortSignal
-  ) => post(`/api/admin/failed-events/batch-resolve`, signer, options),
+  batchResolveFailedEvents: (signer: AuthSigner, options?: BackendRequestOptions | AbortSignal) =>
+    post(`/api/admin/failed-events/batch-resolve`, signer, options),
 
   /** Daily loan aggregates for a historical view (#555). */
   getStatsHistory: (options?: BackendRequestOptions | AbortSignal) =>
@@ -1042,7 +1092,12 @@ export interface OpenEventStreamOptions {
   channels?: readonly string[]
 }
 
-const STREAM_EVENT_TYPES: readonly BackendStreamEventType[] = ['heartbeat', 'notification', 'error', 'resync']
+const STREAM_EVENT_TYPES: readonly BackendStreamEventType[] = [
+  'heartbeat',
+  'notification',
+  'error',
+  'resync',
+]
 
 export const isBackendStreamEvent = (value: unknown): value is BackendStreamEvent => {
   if (!isRecord(value)) return false
@@ -1051,7 +1106,8 @@ export const isBackendStreamEvent = (value: unknown): value is BackendStreamEven
   if (value.channel !== undefined && !isString(value.channel)) return false
   if (value.payload !== undefined && !isRecord(value.payload)) return false
   // A resync must say whether a change may have been missed; the caller refetches on it.
-  if (value.type === 'resync' && !(isRecord(value.payload) && isBoolean(value.payload.missed))) return false
+  if (value.type === 'resync' && !(isRecord(value.payload) && isBoolean(value.payload.missed)))
+    return false
   return true
 }
 
@@ -1063,11 +1119,16 @@ export const isBackendStreamEvent = (value: unknown): value is BackendStreamEven
  * Returns a close function. When the backend is not configured (preview mode)
  * nothing is opened and the returned close is a no-op.
  */
-export function openEventStream({ onEvent, onStatus, channels }: OpenEventStreamOptions): () => void {
+export function openEventStream({
+  onEvent,
+  onStatus,
+  channels,
+}: OpenEventStreamOptions): () => void {
   if (!isBackendConfigured() || typeof EventSource === 'undefined') return () => {}
 
   const base = process.env.NEXT_PUBLIC_BACKEND_URL || ''
-  const query = channels && channels.length > 0 ? `?channels=${encodeURIComponent(channels.join(','))}` : ''
+  const query =
+    channels && channels.length > 0 ? `?channels=${encodeURIComponent(channels.join(','))}` : ''
   const source = new EventSource(`${base}/api/stream${query}`)
 
   source.onopen = () => onStatus?.('open')

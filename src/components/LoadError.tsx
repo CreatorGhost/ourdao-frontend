@@ -1,9 +1,14 @@
-import { TriangleAlert } from 'lucide-react'
+'use client'
+
+import { useState } from 'react'
+import { Check, Copy, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 interface LoadErrorProps {
   /** What failed to load, e.g. "loan proposals". */
   what: string
+  /** Optional client-generated request id for backend log correlation (#804). */
+  requestId?: string
   onRetry?: () => void
   className?: string
 }
@@ -14,7 +19,20 @@ interface LoadErrorProps {
  * DAO from an unreachable RPC or indexer. `role="alert"` announces it
  * assertively, since a failure should interrupt.
  */
-export function LoadError({ what, onRetry, className }: LoadErrorProps) {
+export function LoadError({ what, requestId, onRetry, className }: LoadErrorProps) {
+  const [copied, setCopied] = useState(false)
+
+  const copyRequestId = async () => {
+    if (!requestId) return
+    try {
+      await navigator.clipboard?.writeText(requestId)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      // Clipboard unavailable in restricted contexts
+    }
+  }
+
   return (
     <div
       role="alert"
@@ -26,6 +44,20 @@ export function LoadError({ what, onRetry, className }: LoadErrorProps) {
       <p className="text-muted-foreground text-xs">
         This is a loading problem, not an empty list. Check your connection and try again.
       </p>
+      {requestId && (
+        <div className="bg-muted/60 border-border text-muted-foreground inline-flex items-center gap-2 rounded border px-2.5 py-1 font-mono text-xs">
+          <span>Request ID: {requestId}</span>
+          <button
+            type="button"
+            onClick={() => void copyRequestId()}
+            aria-label="Copy request ID"
+            className="text-foreground hover:text-primary inline-flex items-center gap-1"
+          >
+            {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+        </div>
+      )}
       {onRetry && (
         <Button type="button" variant="outline" size="sm" onClick={onRetry}>
           Try again

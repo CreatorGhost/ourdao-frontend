@@ -30,6 +30,7 @@
     "knip:baseline": "node scripts/knip-baseline.mjs",
     "knip:check": "knip --reporter json | node scripts/knip-check.mjs knip-baseline.json",
     "format:check": "prettier --check .",
+    "prepare": "husky",
     "gen:contract": "bash scripts/gen-contract-bindings.sh",
     "gen:backend": "bash scripts/gen-backend-types.sh"
   },
@@ -79,11 +80,22 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.4.6",
     "eslint-plugin-jsx-a11y": "^6.10.2",
+    "husky": "^9.1.7",
     "jsdom": "^29.1.1",
     "knip": "^6.47.0",
+    "lint-staged": "^16.1.2",
     "tailwindcss": "^4.3.2",
     "typescript": "^5",
     "vite": "^8.3.8",
     "vitest": "^5.0.0"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx,mjs,cjs}": [
+      "eslint --fix --max-warnings=0",
+      "prettier --write"
+    ],
+    "*.{json,md,css,yml,yaml}": [
+      "prettier --write"
+    ]
   }
 }

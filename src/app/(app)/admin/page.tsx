@@ -439,8 +439,10 @@ function PauserSection() {
 }
 
 function ActivityTab() {
+  const PAGE_SIZE = 20
+  const [auditLimit, setAuditLimit] = useState(PAGE_SIZE)
   const { entries, isLoading, isError, refetch } = useAdminLog(100)
-  const { entries: auditEntries, isLoading: auditLoading, isError: auditError, refetch: refetchAudit } = useAuditLog(100)
+  const { entries: auditEntries, isLoading: auditLoading, isError: auditError, refetch: refetchAudit } = useAuditLog(auditLimit)
   useAnnounceLoad('Admin event history', isLoading, isError)
 
   return (
@@ -478,6 +480,17 @@ function ActivityTab() {
               <span className="text-xs text-muted-foreground">{formatDate(entry.created_at)}</span>
             </div>
           ))}
+          {!auditLoading && !auditError && auditEntries.length >= auditLimit && (
+            <div className="px-6 py-3 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setAuditLimit((prev) => prev + PAGE_SIZE)}
+                className="rounded border border-border bg-muted px-4 py-1.5 text-xs font-medium text-foreground hover:bg-muted/80"
+              >
+                Load older entries
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

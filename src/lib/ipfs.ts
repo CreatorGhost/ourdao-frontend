@@ -333,6 +333,28 @@ async function fetchFromGateways(hash: string): Promise<Response> {
   throw lastError ?? new Error('No IPFS gateway configured')
 }
 
+// Deduplicate concurrent in-flight IPFS fetches for the same CID (#805).
+const inFlightIpfsFetches = new Map<string, Promise<Uint8Array>>()
+
+async function fetchVerifiedBytes(hash: string): Promise<Uint8Array> {
+  const existing = inFlightIpfsFetches.get(hash)
+  if (existing) return existing
+
+  const promise = (async () => {
+    const res = await fetchFromGateways(hash)
+    const fileData = new Uint8Array(await res.arrayBuffer())
+    if (!(await verifyDownloadedContent(hash, fileData))) {
+      throw new Error('Downloaded document does not match its IPFS content identifier')
+    }
+    return fileData
+  })().finally(() => {
+    inFlightIpfsFetches.delete(hash)
+  })
+
+  inFlightIpfsFetches.set(hash, promise)
+  return promise
+}
+
 // IPFS download with decryption, read straight from the public gateway — no
 // credential needed for reads.
 export async function downloadFromIPFS(
@@ -340,11 +362,7 @@ export async function downloadFromIPFS(
   encrypted: boolean = false,
   password?: string
 ): Promise<{ content: Uint8Array; decrypted: boolean }> {
-  const res = await fetchFromGateways(hash)
-  const fileData = new Uint8Array(await res.arrayBuffer())
-  if (!(await verifyDownloadedContent(hash, fileData))) {
-    throw new Error('Downloaded document does not match its IPFS content identifier')
-  }
+  const fileData = await fetchVerifiedBytes(hash)
 
   if (encrypted && password) {
     const content = await decryptBytes(fileData, password)
