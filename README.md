@@ -87,7 +87,7 @@ Without a `NEXT_PUBLIC_CONTRACT_ID` the UI runs and renders, but on-chain reads/
 | `/loans` | Browse and vote on loan proposals. |
 | `/loans/request` | Multi-step loan request form. |
 | `/loans/[id]` | Loan detail — proposal vote state, and once approved, the real disbursed loan's status (Active/Repaid/Defaulted), due date, and a permissionless "Mark as Defaulted" action once overdue. |
-| `/governance` | Browse and vote on both loan and treasury proposals in one place. |
+| `/governance` | Browse and vote on both loan and treasury proposals in one place. See [docs/governance-parameter-changes.md](docs/governance-parameter-changes.md) for the process of proposing DAO parameter changes. |
 | `/governance/create` | Create a treasury withdrawal proposal (optionally private, via commit-reveal). |
 | `/treasury` | Treasury balance, staking (stake/unstake for voting-weight boost), claimable yield. |
 | `/treasury/[id]` | Treasury proposal detail — vote status, timeline, document verification, commit-reveal voting, and execution. |

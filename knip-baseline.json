@@ -4,6 +4,7 @@
   "export:src/components/ui/popover.tsx:PopoverAnchor",
   "export:src/components/ui/sheet.tsx:SheetClose",
   "export:src/hooks/dao/reads.ts:useDAOContract",
+  "export:src/hooks/dao/reads.ts:useTreasurySummary",
   "export:src/lib/backend.ts:BACKEND_URL",
   "export:src/lib/responsive.ts:useResponsiveModal",
   "export:src/lib/stellar.ts:getNetworkMismatchMessage",

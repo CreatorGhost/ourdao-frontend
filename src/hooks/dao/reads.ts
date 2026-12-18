@@ -532,13 +532,34 @@ export function useMembers(limit = 50) {
 // #643 — useDaoSummary: single summary read for landing stats
 // ---------------------------------------------------------------------------
 
+// Issue #810: Align cache policy with useDAOStats to prevent discrepancies.
+// Both read the same underlying data (totalMembers, activeMembers, treasuryBalance),
+// so they must share a staleness policy to avoid showing different numbers after
+// a transaction confirms.
 export function useDaoSummary() {
   const enabled = isContractConfigured()
   const { data, isLoading, isError } = useQuery({
     queryKey: queryKeys.daoSummary(),
     enabled,
     queryFn: () => daoRead.getDaoSummary(),
-    staleTime: 30_000,
+    // No explicit staleTime set: defaults to 0, matching useDAOStats' immediate invalidation.
+    // This ensures landing and dashboard stats refresh together when cache is invalidated.
+    refetchIntervalInBackground: false,
+  })
+  return { summary: data ?? null, isLoading, isError }
+}
+
+// ---------------------------------------------------------------------------
+// #809 - useTreasurySummary: single overview read for the treasury page
+// ---------------------------------------------------------------------------
+
+export function useTreasurySummary() {
+  const enabled = isContractConfigured()
+  const { data, isLoading, isError } = useQuery({
+    queryKey: queryKeys.treasurySummary(),
+    enabled,
+    queryFn: () => daoRead.getTreasurySummary(),
+    // No explicit staleTime: immediate invalidation on cache clear, like other summary reads.
     refetchIntervalInBackground: false,
   })
   return { summary: data ?? null, isLoading, isError }

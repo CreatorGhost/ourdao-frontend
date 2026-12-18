@@ -72,6 +72,7 @@ export const queryKeys = {
     [...queryKeyPrefixes.memberActivity, address, limit] as const,
   members: (limit: number) => [...queryKeyPrefixes.members, limit] as const,
   daoSummary: () => ['daoSummary'] as const,
+  treasurySummary: () => ['treasurySummary'] as const,
   memberOverview: (address: Address) => ['memberOverview', address] as const,
   delegate: (address: Address) => [...queryKeyPrefixes.delegate, address] as const,
   delegateDisabled: () => [...queryKeyPrefixes.delegate, null] as const,
