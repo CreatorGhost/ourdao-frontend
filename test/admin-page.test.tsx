@@ -306,13 +306,14 @@ describe('AdminPage', () => {
 
   // ── quarantined event actions (#637, #638, #639) ────────────────────────
   describe('quarantined events', () => {
-    const event = (id: number) => ({
+    const event = (id: number, overrides: Record<string, unknown> = {}) => ({
       id,
       ledger: 42,
       symbol: 'loan_req',
       error: 'handler failed',
       retry_count: 1,
       created_at: '2026-01-01T00:00:00Z',
+      ...overrides,
     })
 
     beforeEach(() => {
@@ -400,6 +401,80 @@ describe('AdminPage', () => {
 
       await waitFor(() => expect(window.confirm).toHaveBeenCalledTimes(1))
       expect(mockBatchResolveFailedEvents).not.toHaveBeenCalled()
+    })
+
+    it('preserves severity filter across pagination (#703)', async () => {
+      const highEvents = Array.from({ length: 12 }, (_, idx) =>
+        event(idx + 1, { retry_count: 6, symbol: `high_ev_${idx + 1}` })
+      )
+      const lowEvent = event(99, { retry_count: 0, symbol: 'low_ev_99' })
+      mockGetFailedEvents.mockResolvedValue([...highEvents, lowEvent])
+      await openQuarantineTab()
+
+      const severitySelect = screen.getByLabelText('Filter by severity') as HTMLSelectElement
+      fireEvent.change(severitySelect, { target: { value: 'high' } })
+
+      expect(severitySelect.value).toBe('high')
+      expect(screen.queryByText('low_ev_99')).not.toBeInTheDocument()
+      expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+
+      expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
+      expect(severitySelect.value).toBe('high')
+      expect(screen.getByText('high_ev_11')).toBeInTheDocument()
+      expect(screen.queryByText('low_ev_99')).not.toBeInTheDocument()
+    })
+
+    it('saves, applies, renames, and deletes up to 3 filter presets (#704)', async () => {
+      const nowIso = new Date().toISOString()
+      mockGetFailedEvents.mockResolvedValue([
+        event(1, { retry_count: 6, symbol: 'high_recent', created_at: nowIso }),
+        event(2, { retry_count: 0, symbol: 'low_old', created_at: '2020-01-01T00:00:00Z' }),
+      ])
+      await openQuarantineTab()
+
+      const severitySelect = screen.getByLabelText('Filter by severity') as HTMLSelectElement
+      const dateRangeSelect = screen.getByLabelText('Filter by date range') as HTMLSelectElement
+      const presetInput = screen.getByLabelText('Filter preset name')
+      const saveBtn = screen.getByRole('button', { name: 'Save current filter' })
+
+      fireEvent.change(severitySelect, { target: { value: 'high' } })
+      fireEvent.change(dateRangeSelect, { target: { value: '24h' } })
+      fireEvent.change(presetInput, { target: { value: 'Urgent 24h' } })
+      fireEvent.click(saveBtn)
+
+      expect(screen.getByRole('button', { name: 'Urgent 24h' })).toBeInTheDocument()
+
+      // Reset filters and verify clicking the preset chip restores both
+      fireEvent.change(severitySelect, { target: { value: 'all' } })
+      fireEvent.change(dateRangeSelect, { target: { value: 'all' } })
+      expect(screen.getByText('low_old')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Urgent 24h' }))
+      expect(severitySelect.value).toBe('high')
+      expect(dateRangeSelect.value).toBe('24h')
+      expect(screen.queryByText('low_old')).not.toBeInTheDocument()
+
+      // Rename preset
+      fireEvent.click(screen.getByRole('button', { name: 'Rename preset Urgent 24h' }))
+      fireEvent.change(screen.getByLabelText('Rename preset'), {
+        target: { value: 'Critical Today' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Save preset name' }))
+      expect(screen.getByRole('button', { name: 'Critical Today' })).toBeInTheDocument()
+
+      // Cap at 3 presets
+      fireEvent.change(presetInput, { target: { value: 'Second' } })
+      fireEvent.click(saveBtn)
+      fireEvent.change(presetInput, { target: { value: 'Third' } })
+      fireEvent.click(saveBtn)
+      expect(saveBtn).toBeDisabled()
+
+      // Delete one preset re-enables saving
+      fireEvent.click(screen.getByRole('button', { name: 'Delete preset Critical Today' }))
+      expect(screen.queryByRole('button', { name: 'Critical Today' })).not.toBeInTheDocument()
+      expect(saveBtn).not.toBeDisabled()
     })
   })
 })

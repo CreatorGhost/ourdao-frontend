@@ -206,6 +206,10 @@ export const isBackendAuditLogEntry = (value: unknown): value is BackendAuditLog
   )
 }
 
+/** Validator for GET /api/admin/audit-log response arrays (#635). */
+export const isBackendAuditLogResponse = (value: unknown): value is BackendAuditLogEntry[] =>
+  Array.isArray(value) && value.every(isBackendAuditLogEntry)
+
 export const isBackendFailedEvent = (value: unknown): value is BackendFailedEvent => {
   if (!isRecord(value)) return false
   return (
@@ -1053,6 +1057,25 @@ export const backend = {
     ),
 
   // --- Admin operations (#555) ---------------------------------------------
+
+  /** Cursor-paginated admin audit log (#635). Returns typed rows and falls
+   *  back to an empty array when the response payload is malformed. */
+  getAdminAuditLog: async (
+    opts: { limit?: number; cursor?: string | number } = {},
+    options?: BackendRequestOptions | AbortSignal
+  ): Promise<BackendAuditLogEntry[]> => {
+    const params = new URLSearchParams()
+    if (opts.limit !== undefined && opts.limit !== null) {
+      params.set('limit', String(opts.limit))
+    }
+    if (opts.cursor !== undefined && opts.cursor !== null && opts.cursor !== '') {
+      params.set('cursor', String(opts.cursor))
+    }
+    const qs = params.toString()
+    const path = qs ? `/api/admin/audit-log?${qs}` : '/api/admin/audit-log'
+    const data = await get<unknown>(path, [], undefined, options)
+    return isBackendAuditLogResponse(data) ? data : []
+  },
 
   /** Admin audit log — records of admin actions like pause/unpause, admin
    *  add/remove, threshold changes, reorg clears. Distinct from the raw event

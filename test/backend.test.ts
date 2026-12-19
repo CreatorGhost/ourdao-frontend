@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { backend, BackendError, isBackendConfigured } from '@/lib/backend'
+import {
+  backend,
+  BackendError,
+  isBackendAuditLogResponse,
+  isBackendConfigured,
+} from '@/lib/backend'
 
 function jsonResponse(body: unknown, ok = true) {
   return { ok, json: () => Promise.resolve(body) } as Response
@@ -540,5 +545,58 @@ describe('isBackendConfigured', () => {
     expect(await backend.getNotifications('GALICE')).toEqual([])
     expect(fetch).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
+  })
+})
+
+describe('getAdminAuditLog (#635)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+    vi.stubEnv('NEXT_PUBLIC_BACKEND_URL', CONFIGURED_URL)
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  it('fetches /api/admin/audit-log with limit and cursor and returns typed rows', async () => {
+    const rows = [
+      {
+        id: 1,
+        action: 'pause',
+        actor: 'GADMIN',
+        ledger: 123,
+        tx_hash: '0xabc',
+        created_at: '2026-01-01T00:00:00Z',
+      },
+      {
+        id: '2',
+        action: 'unpause',
+        actor: null,
+        ledger: null,
+        tx_hash: null,
+        created_at: '2026-01-02T00:00:00Z',
+      },
+    ]
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(rows))
+
+    const result = await backend.getAdminAuditLog({ limit: 25, cursor: 'cursor-2' })
+
+    expect(fetch).toHaveBeenCalledWith(
+      `${CONFIGURED_URL}/api/admin/audit-log?limit=25&cursor=cursor-2`,
+      expect.objectContaining({ cache: 'no-store' })
+    )
+    expect(result).toEqual(rows)
+    expect(isBackendAuditLogResponse(result)).toBe(true)
+  })
+
+  it('falls back to an empty array when the response payload is malformed', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ unexpected: true }))
+    await expect(backend.getAdminAuditLog({ limit: 10 })).resolves.toEqual([])
+
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse([{ id: 1, action: 42 }]))
+    await expect(backend.getAdminAuditLog({ limit: 10 })).resolves.toEqual([])
+
+    expect(isBackendAuditLogResponse(null)).toBe(false)
+    expect(isBackendAuditLogResponse([{ id: 1 }])).toBe(false)
   })
 })
