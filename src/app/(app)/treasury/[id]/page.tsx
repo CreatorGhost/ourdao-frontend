@@ -736,7 +736,7 @@ export default function TreasuryProposalDetailPage() {
                         disabled={isVoting || isPaused}
                         onClick={async () => {
                           await voteOnTreasury(proposal.id, true)
-                          refetch()
+                          await refetch()
                         }}
                       >
                         <Check className="h-4 w-4" />
@@ -748,7 +748,7 @@ export default function TreasuryProposalDetailPage() {
                         disabled={isVoting || isPaused}
                         onClick={async () => {
                           await voteOnTreasury(proposal.id, false)
-                          refetch()
+                          await refetch()
                         }}
                       >
                         <X className="h-4 w-4" />

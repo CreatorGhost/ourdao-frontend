@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from './test-utils'
-import HomePage from '@/app/page'
+import HomePage, { metadata as homeMetadata } from '@/app/page'
 
 const mockIsMember = vi.fn()
 const mockGetMember = vi.fn()
@@ -78,5 +78,13 @@ describe('HomePage', () => {
 
     await waitFor(() => expect(screen.getAllByText(/Connect Wallet/).length).toBeGreaterThan(0))
     expect(document.body.textContent).not.toBe('')
+  })
+
+  it('#817: exports canonical URL metadata pointing at root without altering other metadata', () => {
+    expect(homeMetadata).toEqual({
+      alternates: {
+        canonical: '/',
+      },
+    })
   })
 })

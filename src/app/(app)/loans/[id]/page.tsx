@@ -143,7 +143,7 @@ export default function LoanDetailsPage() {
 
   const handleVote = async (support: boolean) => {
     await voteOnProposal(loanId, support)
-    refetchProposal()
+    await refetchProposal()
   }
 
   const handleEditSubmit = async () => {
@@ -235,7 +235,8 @@ export default function LoanDetailsPage() {
       !window.confirm(
         'Disbursing re-quotes the loan terms from the contract at execution time: the interest rate and repayment schedule may differ from this proposal. Continue?'
       )
-    ) return
+    )
+      return
     try {
       await disburseApprovedLoan(loanId)
       refetchProposal()
@@ -251,7 +252,8 @@ export default function LoanDetailsPage() {
   const disburseDisabledReason = (): string | null => {
     if (isPaused) return 'The DAO is paused'
     if (!proposal || !treasuryBalance) return null
-    if (treasuryBalance < proposal.amount) return 'Treasury balance is insufficient to cover this loan'
+    if (treasuryBalance < proposal.amount)
+      return 'Treasury balance is insufficient to cover this loan'
     if (maxLoanToTreasuryRatio > 0) {
       const ratioMax = (treasuryBalance * BigInt(maxLoanToTreasuryRatio)) / BigInt(10000)
       if (proposal.amount > ratioMax) return 'Loan amount exceeds the treasury ratio cap'
@@ -340,8 +342,7 @@ export default function LoanDetailsPage() {
     return Math.floor(now / 1000) < proposal.editingPeriodEnd
   }
 
-  const fundingRatioCap =
-    (treasuryBalance * BigInt(maxLoanToTreasuryRatio)) / BigInt(BASIS_POINTS)
+  const fundingRatioCap = (treasuryBalance * BigInt(maxLoanToTreasuryRatio)) / BigInt(BASIS_POINTS)
   const canFundFromTreasury =
     treasuryBalance >= proposal.amount && proposal.amount <= fundingRatioCap
   const fundingDisabledReason = isPaused
@@ -556,46 +557,51 @@ export default function LoanDetailsPage() {
                         </p>
                       </div>
                       <div className="flex gap-2">
-                      <Button
-                        onClick={() => {
-                          setIsEditMode(true)
-                          setEditAmount(formatToken(proposal.amount, { displayDecimals: 7 }))
-                        }}
-                        className="flex-1"
-                        disabled={isPaused}
-                      >
-                        Edit Amount
-                      </Button>
-                      <Dialog>
-                        <DialogTrigger asChild>
-                          <Button variant="outline" className="flex-1 text-red-600 border-red-300 hover:bg-red-50 dark:text-red-400 dark:border-red-800 dark:hover:bg-red-950/30" disabled={isPaused}>
-                            Cancel Proposal
-                          </Button>
-                        </DialogTrigger>
-                        <DialogContent>
-                          <DialogHeader>
-                            <DialogTitle>Cancel loan proposal?</DialogTitle>
-                            <DialogDescription>
-                              This will permanently cancel Loan Proposal #{loanId}. It cannot be undone.
-                              You will need to submit a new proposal if you still need a loan.
-                            </DialogDescription>
-                          </DialogHeader>
-                          <DialogFooter>
-                            <DialogClose asChild>
-                              <Button variant="outline">Keep proposal</Button>
-                            </DialogClose>
-                            <DialogClose asChild>
-                              <Button
-                                variant="destructive"
-                                onClick={handleCancelProposal}
-                                disabled={isCancelling}
-                              >
-                                {isCancelling ? 'Cancelling…' : 'Yes, cancel it'}
-                              </Button>
-                            </DialogClose>
-                          </DialogFooter>
-                        </DialogContent>
-                      </Dialog>
+                        <Button
+                          onClick={() => {
+                            setIsEditMode(true)
+                            setEditAmount(formatToken(proposal.amount, { displayDecimals: 7 }))
+                          }}
+                          className="flex-1"
+                          disabled={isPaused}
+                        >
+                          Edit Amount
+                        </Button>
+                        <Dialog>
+                          <DialogTrigger asChild>
+                            <Button
+                              variant="outline"
+                              className="flex-1 border-red-300 text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/30"
+                              disabled={isPaused}
+                            >
+                              Cancel Proposal
+                            </Button>
+                          </DialogTrigger>
+                          <DialogContent>
+                            <DialogHeader>
+                              <DialogTitle>Cancel loan proposal?</DialogTitle>
+                              <DialogDescription>
+                                This will permanently cancel Loan Proposal #{loanId}. It cannot be
+                                undone. You will need to submit a new proposal if you still need a
+                                loan.
+                              </DialogDescription>
+                            </DialogHeader>
+                            <DialogFooter>
+                              <DialogClose asChild>
+                                <Button variant="outline">Keep proposal</Button>
+                              </DialogClose>
+                              <DialogClose asChild>
+                                <Button
+                                  variant="destructive"
+                                  onClick={handleCancelProposal}
+                                  disabled={isCancelling}
+                                >
+                                  {isCancelling ? 'Cancelling…' : 'Yes, cancel it'}
+                                </Button>
+                              </DialogClose>
+                            </DialogFooter>
+                          </DialogContent>
+                        </Dialog>
                       </div>
                     </div>
                   ) : (
@@ -672,7 +678,7 @@ export default function LoanDetailsPage() {
                     variant="outline"
                     onClick={handleCancelProposal}
                     disabled={isCancelling || isPaused}
-                    className="text-red-600 border-red-300 hover:bg-red-50 dark:text-red-400 dark:border-red-800 dark:hover:bg-red-950/30"
+                    className="border-red-300 text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/30"
                   >
                     {isCancelling ? 'Cancelling…' : 'Cancel Proposal'}
                   </Button>
@@ -744,9 +750,9 @@ export default function LoanDetailsPage() {
                 <CardHeader>
                   <CardTitle>Approved — awaiting treasury funds</CardTitle>
                   <CardDescription>
-                    Members voted to approve this loan. Any member can disburse it once the
-                    treasury can cover the amount. Terms are re-quoted at disbursement, so the
-                    interest rate may differ from the one shown above.
+                    Members voted to approve this loan. Any member can disburse it once the treasury
+                    can cover the amount. Terms are re-quoted at disbursement, so the interest rate
+                    may differ from the one shown above.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-3">

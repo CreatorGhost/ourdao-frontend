@@ -108,7 +108,7 @@ export function useToken(): TokenInfo {
     const withSymbol = options?.withSymbol ?? true
     return formatToken(value, {
       decimals,
-      displayDecimals: options?.displayDecimals,
+      displayDecimals: options?.displayDecimals ?? decimals,
       symbol: withSymbol ? symbol : undefined,
     })
   }

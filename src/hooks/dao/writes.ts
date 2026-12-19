@@ -191,6 +191,13 @@ export function useWriteAction() {
           await Promise.all(
             invalidates.map((queryKey) => queryClient.invalidateQueries({ queryKey }))
           )
+          // Refresh inactive caches (e.g. proposal detail queries when voting from a
+          // list or after navigating away) so browser Back never flashes stale state (#816).
+          await Promise.all(
+            invalidates.map((queryKey) =>
+              queryClient.refetchQueries({ queryKey, type: 'inactive' })
+            )
+          )
         }
         return txResult
       } catch (err) {
@@ -386,7 +393,7 @@ export function useVoting() {
       [
         {
           queryKey: queryKeys.hasVoted('Loan', proposalId, address!),
-          update: () => support,
+          update: () => true,
         },
       ]
     )
@@ -495,10 +502,12 @@ export function useStaking() {
 }
 
 export function useCommitVote() {
-  const { run, isPending, error, cancelSignature } = useWriteAction()
+  const { run, isPending, error, address, cancelSignature } = useWriteAction()
   const commitVote = (proposalId: number, commitment: Uint8Array) =>
     run('Committing treasury vote', (w) => w.commitTreasuryVote(proposalId, commitment), [
+      queryKeys.treasuryProposal(proposalId),
       queryKeys.treasuryProposalsAll(),
+      ...(address ? [queryKeys.hasVoted('Treasury', proposalId, address)] : []),
     ])
   return { commitVote, isPending, error, cancelSignature }
 }
@@ -507,6 +516,7 @@ export function useRevealVote() {
   const { run, isPending, error, cancelSignature } = useWriteAction()
   const revealVote = (proposalId: number, support: boolean, salt: Uint8Array) =>
     run('Revealing treasury vote', (w) => w.revealTreasuryVote(proposalId, support, salt), [
+      queryKeys.treasuryProposal(proposalId),
       queryKeys.treasuryProposalsAll(),
     ])
   return { revealVote, isPending, error, cancelSignature }
@@ -558,6 +568,7 @@ export function useTreasuryVoting() {
       'Casting vote',
       (w) => w.voteOnTreasuryProposal(proposalId, support),
       [
+        queryKeys.treasuryProposal(proposalId),
         queryKeys.treasuryProposalsAll(),
         queryKeys.hasVoted('Treasury', proposalId, address!),
         queryKeys.userData(address!),
@@ -569,7 +580,7 @@ export function useTreasuryVoting() {
       [
         {
           queryKey: queryKeys.hasVoted('Treasury', proposalId, address!),
-          update: () => support,
+          update: () => true,
         },
       ]
     )
@@ -685,6 +696,10 @@ export function useVoteBatch() {
   const { run, isPending, isSuccess, error, address, cancelSignature } = useWriteAction()
   const voteBatch = (votes: ProposalVote[]) =>
     run('Casting batch votes', (w) => w.voteBatch(votes), [
+      ...votes.flatMap((v) => [
+        queryKeys.loanProposal(v.proposalId),
+        ...(address ? [queryKeys.hasVoted('Loan', v.proposalId, address)] : []),
+      ]),
       queryKeys.loanProposalsAll(),
       queryKeys.userData(address!),
       queryKeys.daoStats(),
@@ -776,5 +791,13 @@ export function useTokenWhitelist() {
       queryKeys.whitelistedTokens(),
       queryKeys.daoStats(),
     ])
-  return { proposeTokenAddition, executeTokenAddition, removeToken, isPending, isSuccess, error, cancelSignature }
+  return {
+    proposeTokenAddition,
+    executeTokenAddition,
+    removeToken,
+    isPending,
+    isSuccess,
+    error,
+    cancelSignature,
+  }
 }

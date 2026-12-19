@@ -94,6 +94,7 @@ export function useHasVoted(kind: 'Loan' | 'Treasury', proposalId: number, enabl
       Number.isFinite(proposalId) &&
       proposalId >= 0,
     queryFn: () => daoRead.hasVoted(kind, proposalId, address!),
+    refetchOnMount: 'always',
   })
   return { hasVoted: !!data, refetch }
 }
@@ -112,6 +113,7 @@ export function useLoanProposal(id: number) {
     meta: { boundary: true },
     enabled: isContractConfigured() && Number.isFinite(id) && id >= 0,
     queryFn: () => daoRead.getLoanProposal(id),
+    refetchOnMount: 'always',
   })
   const { hasVoted, refetch: refetchHasVoted } = useHasVoted('Loan', id)
 
@@ -215,6 +217,7 @@ export function useTreasuryProposal(id: number) {
     meta: { boundary: true },
     enabled: isContractConfigured() && Number.isFinite(id) && id >= 0,
     queryFn: () => daoRead.getTreasuryProposal(id),
+    refetchOnMount: 'always',
   })
   const { hasVoted, refetch: refetchHasVoted } = useHasVoted('Treasury', id)
 

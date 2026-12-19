@@ -1,7 +1,7 @@
 'use client'
 
-import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useState } from 'react'
+import { QueryCache, QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import toast, { Toaster } from 'react-hot-toast'
 import { ThemeProvider } from 'next-themes'
 import { WalletProvider } from '@/lib/wallet'
@@ -11,6 +11,37 @@ import { LiveEventsProvider } from '@/hooks/useLiveEvents'
 import { SkipLink } from '@/components/SkipLink'
 import { reportError } from '@/lib/error-reporting'
 import { logger } from '@/lib/logger'
+import { RpcConnectivityProvider, useRpcConnectivity } from '@/lib/rpc-connectivity'
+
+function QueryLifecycleSync() {
+  const queryClient = useQueryClient()
+  const { reportRpcError, reportRpcSuccess } = useRpcConnectivity()
+
+  useEffect(() => {
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== 'updated') return
+      if (event.action.type === 'error') {
+        reportRpcError(event.action.error)
+      } else if (event.action.type === 'success') {
+        reportRpcSuccess()
+      }
+    })
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        void queryClient.invalidateQueries()
+      }
+    }
+
+    window.addEventListener('pageshow', handlePageShow)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('pageshow', handlePageShow)
+    }
+  }, [queryClient, reportRpcError, reportRpcSuccess])
+
+  return null
+}
 
 export function Providers({ children, nonce }: { children: React.ReactNode; nonce?: string }) {
   const [queryClient] = useState(() => createQueryClient())
@@ -18,40 +49,43 @@ export function Providers({ children, nonce }: { children: React.ReactNode; nonc
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem nonce={nonce}>
       <QueryClientProvider client={queryClient}>
-        <WalletProvider>
-          <SkipLink />
-          <LiveAnnouncer />
-          <Toaster
-            position="top-right"
-            toastOptions={{
-              duration: 4000,
-              // Styled from the same semantic CSS custom properties as the
-              // rest of the app (globals.css), not hardcoded hex — these
-              // resolve correctly in both themes via the inherited `.dark`
-              // override, with no JS-side theme check and no hydration
-              // mismatch (#67).
-              style: {
-                background: 'var(--color-card)',
-                color: 'var(--color-card-foreground)',
-                border: '1px solid var(--color-border)',
-                borderRadius: '8px',
-              },
-              success: {
-                iconTheme: {
-                  primary: 'var(--color-success)',
-                  secondary: 'var(--color-success-foreground)',
+        <RpcConnectivityProvider onRecovered={() => void queryClient.invalidateQueries()}>
+          <QueryLifecycleSync />
+          <WalletProvider>
+            <SkipLink />
+            <LiveAnnouncer />
+            <Toaster
+              position="top-right"
+              toastOptions={{
+                duration: 4000,
+                // Styled from the same semantic CSS custom properties as the
+                // rest of the app (globals.css), not hardcoded hex — these
+                // resolve correctly in both themes via the inherited `.dark`
+                // override, with no JS-side theme check and no hydration
+                // mismatch (#67).
+                style: {
+                  background: 'var(--color-card)',
+                  color: 'var(--color-card-foreground)',
+                  border: '1px solid var(--color-border)',
+                  borderRadius: '8px',
                 },
-              },
-              error: {
-                iconTheme: {
-                  primary: 'var(--color-destructive)',
-                  secondary: 'var(--color-destructive-foreground)',
+                success: {
+                  iconTheme: {
+                    primary: 'var(--color-success)',
+                    secondary: 'var(--color-success-foreground)',
+                  },
                 },
-              },
-            }}
-          />
-          {children}
-        </WalletProvider>
+                error: {
+                  iconTheme: {
+                    primary: 'var(--color-destructive)',
+                    secondary: 'var(--color-destructive-foreground)',
+                  },
+                },
+              }}
+            />
+            {children}
+          </WalletProvider>
+        </RpcConnectivityProvider>
       </QueryClientProvider>
     </ThemeProvider>
   )

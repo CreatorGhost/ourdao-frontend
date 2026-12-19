@@ -209,4 +209,35 @@ describe('useToken (#558, #559, #560, #592)', () => {
     expect(result.current.hasSufficientBalance(BigInt(1_000_000))).toBe(true)
     expect(result.current.hasSufficientBalance(BigInt(5_000_000))).toBe(false)
   })
+
+  it('#818: preserves precision for amounts with more than 7 decimal places and avoids bare zero for tiny balances', async () => {
+    mockGetDecimals.mockResolvedValue(18)
+    mockGetBalance.mockResolvedValue(BigInt(1))
+
+    const { result } = renderHook(() => useToken(), { wrapper: createWrapper() })
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false)
+    })
+
+    expect(result.current.decimals).toBe(18)
+    expect(result.current.format(BigInt(1), { withSymbol: false })).toBe('0.000000000000000001')
+    expect(result.current.format(BigInt(1), { displayDecimals: 7, withSymbol: false })).toBe(
+      '<0.0000001'
+    )
+    expect(result.current.format(BigInt(0), { withSymbol: false })).toBe('0')
+  })
+
+  it('#818: formats 1 stroop of a 7-decimal token with full precision', async () => {
+    mockGetDecimals.mockResolvedValue(7)
+    mockGetBalance.mockResolvedValue(BigInt(1))
+
+    const { result } = renderHook(() => useToken(), { wrapper: createWrapper() })
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false)
+    })
+
+    expect(result.current.format(BigInt(1), { withSymbol: false })).toBe('0.0000001')
+  })
 })

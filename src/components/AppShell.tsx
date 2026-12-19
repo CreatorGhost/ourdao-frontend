@@ -34,6 +34,7 @@ import { useStreamStatus } from '@/hooks/useLiveEvents'
 import { buildLabel, pinnedContractVersion } from '@/lib/build-info'
 import { isBackendConfigured } from '@/lib/backend'
 import { contractIdStatus } from '@/lib/stellar'
+import { useRpcConnectivity } from '@/lib/rpc-connectivity'
 import { cn } from '@/lib/utils'
 import { MAIN_CONTENT_ID } from '@/lib/a11y'
 
@@ -192,6 +193,25 @@ function ContractVersionBanner() {
   )
 }
 
+function RpcOutageBanner() {
+  const { rpcStatus } = useRpcConnectivity()
+  if (rpcStatus !== 'outage') return null
+
+  return (
+    <div
+      data-testid="rpc-outage-banner"
+      role="status"
+      aria-live="polite"
+      className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800 sm:px-6 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300"
+    >
+      <TriangleAlert className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+      <span>
+        Stellar RPC connection lost — your wallet remains connected. Reconnecting automatically…
+      </span>
+    </div>
+  )
+}
+
 export function AppShell({ children }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const handleCloseMobile = useCallback(() => setMobileOpen(false), [])
@@ -298,6 +318,8 @@ export function AppShell({ children }: AppShellProps) {
             </span>
           </div>
         )}
+
+        <RpcOutageBanner />
 
         {stats.indexerStale && (
           <div
