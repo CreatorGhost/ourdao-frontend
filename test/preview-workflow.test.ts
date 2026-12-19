@@ -12,6 +12,14 @@ const preview = readFileSync(
   'utf8'
 ).replace(/\r\n/g, '\n')
 
+describe('preview workflow concurrency (#711, #712)', () => {
+  it('cancels stale runs for the same PR without grouping separate PRs together', () => {
+    expect(preview).toContain('group: preview-${{ github.ref }}')
+    expect(preview).toContain('cancel-in-progress: true')
+    expect(preview).not.toContain('github.head_ref')
+  })
+})
+
 const commentStep = preview.slice(preview.indexOf('- name: Add preview comment'))
 const scriptBody = commentStep.slice(commentStep.indexOf('script: |'))
 
