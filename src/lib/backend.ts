@@ -46,12 +46,32 @@ export function createRequestId(): string {
 export class BackendError extends Error {
   readonly status: number | null
   readonly requestId?: string
-  constructor(message: string, status: number | null = null, requestId?: string) {
+  readonly retryAfterSeconds?: number
+  constructor(
+    message: string,
+    status: number | null = null,
+    requestId?: string,
+    retryAfterSeconds?: number
+  ) {
     super(message)
     this.name = 'BackendError'
     this.status = status
     this.requestId = requestId
+    this.retryAfterSeconds = retryAfterSeconds
   }
+}
+
+function parseRetryAfterSeconds(value: string | null): number | undefined {
+  if (!value) return undefined
+
+  if (/^\d+$/.test(value)) {
+    const seconds = Number(value)
+    return Number.isSafeInteger(seconds) ? seconds : undefined
+  }
+
+  const retryAt = Date.parse(value)
+  if (!Number.isFinite(retryAt)) return undefined
+  return Math.max(0, Math.ceil((retryAt - Date.now()) / 1000))
 }
 
 // --- Response shapes (mirror ourdao-backend/src/types.ts as of commit 7620d26; amounts are strings) ---
@@ -533,7 +553,14 @@ async function get<T>(
     } finally {
       cleanup()
     }
-    if (!res.ok) throw new BackendError(`Backend responded ${res.status}`, res.status, requestId)
+    if (!res.ok) {
+      throw new BackendError(
+        `Backend responded ${res.status}`,
+        res.status,
+        requestId,
+        res.status === 429 ? parseRetryAfterSeconds(res.headers.get('Retry-After')) : undefined
+      )
+    }
     let body: unknown
     try {
       body = await res.json()

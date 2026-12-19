@@ -56,6 +56,74 @@ describe('backend fetch wrappers', () => {
     })
   })
 
+  it('includes Retry-After delay-seconds on 429 errors', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      headers: new Headers({ 'Retry-After': '12' }),
+    } as Response)
+
+    await expect(backend.getStats()).rejects.toMatchObject({
+      status: 429,
+      retryAfterSeconds: 12,
+    })
+  })
+
+  it('converts an HTTP-date Retry-After value to seconds', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    try {
+      vi.mocked(fetch).mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Retry-After': 'Thu, 01 Jan 2026 00:00:05 GMT' }),
+      } as Response)
+
+      await expect(backend.getStats()).rejects.toMatchObject({
+        status: 429,
+        retryAfterSeconds: 5,
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('leaves retryAfterSeconds absent for missing, invalid, and non-429 headers', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers(),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        headers: new Headers({ 'Retry-After': 'not-a-date' }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        headers: new Headers({ 'Retry-After': '12' }),
+      } as Response)
+
+    const captureError = async () => {
+      try {
+        await backend.getStats()
+      } catch (error) {
+        if (error instanceof BackendError) return error
+        throw error
+      }
+      throw new Error('Expected backend request to fail')
+    }
+
+    const errors = [await captureError(), await captureError(), await captureError()]
+    expect(errors.map(({ status, retryAfterSeconds }) => [status, retryAfterSeconds])).toEqual([
+      [429, undefined],
+      [429, undefined],
+      [503, undefined],
+    ])
+  })
+
   it('getStats rejects with a BackendError when fetch itself throws (backend unreachable)', async () => {
     vi.mocked(fetch).mockRejectedValueOnce(new Error('network error'))
     await expect(backend.getStats()).rejects.toBeInstanceOf(BackendError)
