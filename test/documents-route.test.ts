@@ -32,7 +32,7 @@ function chunkedStream(chunks: Uint8Array[]) {
 const validBytes = new Uint8Array(MIN_UPLOAD_BYTES).fill(65)
 const validCID = (await computeIPFSCIDs(validBytes)).cidV0
 
-describe('POST /api/documents', () => {
+describe('POST /api/documents contract', () => {
   const fetchMock = vi.fn()
 
   // The route calls fetch twice: the backend auth check, then Pinata. Answer
@@ -98,19 +98,27 @@ describe('POST /api/documents', () => {
     expect(pinataCalls()).toHaveLength(0)
   })
 
-  it('pins the body and returns the verified hash', async () => {
+  it('verifies the documented member fields, pins the bytes, and returns the verified hash', async () => {
     mockPinata(() =>
       Promise.resolve(new Response(JSON.stringify({ IpfsHash: validCID }), { status: 200 }))
     )
     const res = await POST(upload(validBytes))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ hash: validCID })
+    const [verifyUrl, verifyRequest] = fetchMock.mock.calls[0]
+    expect(verifyUrl).toMatch(/\/api\/auth\/verify$/)
+    expect(JSON.parse(verifyRequest.body)).toEqual({
+      address: AUTH['x-stellar-address'],
+      signature: 'test-signature',
+    })
 
     // Verify metadata was attached in the FormData sent to Pinata without member PII
     expect(pinataCalls()).toHaveLength(1)
     const callArgs = pinataCalls()[0]
     const formDataSent = callArgs[1]?.body as FormData
-    expect(formDataSent).toBeDefined()
+    const file = formDataSent.get('file')
+    expect(file).toBeInstanceOf(File)
+    expect(new Uint8Array(await (file as File).arrayBuffer())).toEqual(validBytes)
     const metadataStr = formDataSent.get('pinataMetadata') as string
     expect(metadataStr).toBeDefined()
     const metadata = JSON.parse(metadataStr)

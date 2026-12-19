@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from './test-utils'
 import TreasuryPage from '@/app/(app)/treasury/page'
 
@@ -45,8 +46,7 @@ const mockNow = vi.hoisted(() => {
 vi.mock('@/hooks/useNow', async () => {
   const React = await vi.importActual<typeof import('react')>('react')
   return {
-    useNow: () =>
-      React.useSyncExternalStore(mockNow.subscribe, mockNow.getSnapshot, () => null),
+    useNow: () => React.useSyncExternalStore(mockNow.subscribe, mockNow.getSnapshot, () => null),
   }
 })
 
@@ -154,6 +154,33 @@ describe('TreasuryPage', () => {
     })
     expect(screen.getByText('Projected Weight (after stake)')).toBeInTheDocument()
   })
+
+  it.each(['Stake', 'Unstake'])(
+    'focuses the error summary when %s rejects the amount (#863)',
+    async (action) => {
+      const user = userEvent.setup()
+      renderWithProviders(<TreasuryPage />)
+
+      const amount = await screen.findByRole('spinbutton', { name: /amount/i })
+      fireEvent.change(amount, { target: { value: '0' } })
+      const button = screen.getByRole('button', { name: action })
+      await waitFor(() => expect(button).toBeEnabled())
+
+      button.focus()
+      await user.keyboard('{Enter}')
+      const summary = screen.getByText('Enter an amount greater than zero.')
+      expect(summary).toHaveFocus()
+      expect(amount).toHaveAccessibleDescription('Enter an amount greater than zero.')
+
+      button.focus()
+      await user.keyboard('{Enter}')
+      expect(summary).toHaveFocus()
+
+      fireEvent.change(amount, { target: { value: '1' } })
+      expect(summary).not.toBeInTheDocument()
+      expect(amount).not.toHaveAttribute('aria-invalid')
+    }
+  )
 
   describe('finalizing expired treasury proposals (#612)', () => {
     const nowSeconds = 1_700_000_000

@@ -3,7 +3,7 @@
 import { useProposalFilters, type ProposalSortOrder } from '@/hooks/useProposalFilters'
 import { calculateVotingWeight } from '@/hooks/dao/reads'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import Link from 'next/link'
 import { PageHeader } from '@/components/PageHeader'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -33,7 +33,7 @@ import {
   useTreasuryVoting,
   useHasVoted,
   useToken,
-  useExpireProposal,
+  useExpireTreasuryProposal,
   type UITreasuryProposal,
 } from '@/hooks/useDAO'
 import { LoadError } from '@/components/LoadError'
@@ -191,6 +191,12 @@ export default function TreasuryPage() {
   const proposalFilters = useProposalFilters(proposals)
 
   const [amount, setAmount] = useState('')
+  const [showAmountError, setShowAmountError] = useState(false)
+  const amountErrorRef = useRef<HTMLParagraphElement>(null)
+  const focusAmountError = useCallback((summary: HTMLParagraphElement | null) => {
+    amountErrorRef.current = summary
+    summary?.focus()
+  }, [])
 
   // Voting weight calculation (Issue #405)
   const enteredAmountStroops = (() => {
@@ -208,7 +214,7 @@ export default function TreasuryPage() {
     myStake === null ? null : calculateVotingWeight(myStake + enteredAmountStroops, token.decimals)
   useAnnounceLoad('Treasury proposals', isLoading, isError)
   const { voteOnTreasury, isPending: voting } = useTreasuryVoting()
-  const { expireTreasuryProposal, isPending: isExpiring } = useExpireProposal()
+  const { expireTreasuryProposal, isPending: isExpiring } = useExpireTreasuryProposal()
   const now = useNow()
 
   if (!userData.isConnected) {
@@ -227,11 +233,17 @@ export default function TreasuryPage() {
     )
   }
 
+  const validateAmount = () => {
+    if (enteredAmountStroops > BigInt(0)) return true
+    setShowAmountError(true)
+    amountErrorRef.current?.focus()
+    return false
+  }
+
   const handleStake = async () => {
-    const base = parseToken(amount, token.decimals)
-    if (base <= BigInt(0) || base > token.balance) return
+    if (!validateAmount() || enteredAmountStroops > token.balance) return
     try {
-      await stake(base)
+      await stake(enteredAmountStroops)
       token.refetch()
       setAmount('')
     } catch {
@@ -240,10 +252,9 @@ export default function TreasuryPage() {
   }
 
   const handleUnstake = async () => {
-    const base = parseToken(amount, token.decimals)
-    if (base <= BigInt(0)) return
+    if (!validateAmount()) return
     try {
-      await unstake(base)
+      await unstake(enteredAmountStroops)
       token.refetch()
       setAmount('')
     } catch {
@@ -357,11 +368,27 @@ export default function TreasuryPage() {
                 step="any"
                 inputMode="decimal"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => {
+                  setAmount(e.target.value)
+                  setShowAmountError(false)
+                }}
+                aria-invalid={showAmountError || undefined}
+                aria-describedby={showAmountError ? 'stake-amount-error' : undefined}
                 placeholder="0.00"
                 disabled={!userData.isMember || staking}
                 className="border-input focus:border-primary-500 focus:ring-primary-500/20 disabled:bg-muted w-full rounded-lg border px-3 py-2.5 text-sm transition-colors focus:ring-2 focus:outline-none"
               />
+              {showAmountError && (
+                <p
+                  id="stake-amount-error"
+                  ref={focusAmountError}
+                  role="alert"
+                  tabIndex={-1}
+                  className="mt-1 text-xs text-red-500 dark:text-red-400"
+                >
+                  Enter an amount greater than zero.
+                </p>
+              )}
               {token.isError && (
                 <p role="alert" className="mt-1 text-xs text-amber-600 dark:text-amber-400">
                   <span>Balance unavailable.</span>{' '}

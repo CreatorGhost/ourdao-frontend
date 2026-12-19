@@ -1,3 +1,13 @@
+/**
+ * POST /api/documents contract (covered by "POST /api/documents contract" tests).
+ * Reads raw encrypted bytes with `Content-Type: application/octet-stream`,
+ * `Authorization: Bearer <signature>`, and `X-Stellar-Address`. Checks
+ * `Origin` and `Content-Length` when present. Sends `{ address, signature }`
+ * for member verification, then `file` and `pinataMetadata` to the pinning provider.
+ * Returns 200 with `{ hash }` for a verified CID, or `{ error }` with 400
+ * (invalid input), 401 (not authorized), 403 (invalid origin), 413 (too large),
+ * 429 (rate limited, with `Retry-After`), 502 (pinning failed), or 503 (unconfigured).
+ */
 import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyIPFSHash } from '@/lib/ipfs-cid'

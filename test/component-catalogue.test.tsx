@@ -29,6 +29,9 @@ describe('/dev/components catalogue (#253)', () => {
       }
       // Every button variant is shown, not just the default.
       expect(within(panel).getByRole('button', { name: 'destructive lg' })).toBeInTheDocument()
+      const iconButton = within(panel).getByTitle('destructive icon')
+      expect(iconButton).toHaveRole('button')
+      expect(iconButton).toHaveAccessibleName('destructive icon')
     }
   })
 })

@@ -128,16 +128,14 @@ export const SECTIONS: { file: string; render: () => ReactNode }[] = [
       <div className="space-y-3">
         {BUTTON_VARIANTS.map((v) => (
           <Row key={v}>
-            {BUTTON_SIZES.map((s) => (
-              <Button
-                key={s}
-                variant={v}
-                size={s}
-                aria-label={s === 'icon' ? `${v} icon` : undefined}
-              >
-                {s === 'icon' ? '★' : `${v} ${s}`}
-              </Button>
-            ))}
+            {BUTTON_SIZES.map((s) => {
+              const iconLabel = s === 'icon' ? `${v} icon` : undefined
+              return (
+                <Button key={s} variant={v} size={s} aria-label={iconLabel} title={iconLabel}>
+                  {s === 'icon' ? <span aria-hidden="true">★</span> : `${v} ${s}`}
+                </Button>
+              )
+            })}
             <Button variant={v} disabled>
               disabled
             </Button>
