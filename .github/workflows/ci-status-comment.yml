@@ -8,6 +8,8 @@ name: CI status comment
 # could be crafted or manipulated by fork PRs. Job outcomes are queried directly
 # from the Actions API (actions.listJobsForWorkflowRun) and validated strictly
 # against the allowed set: success, failure, cancelled, skipped.
+# The bundle-size artifact is treated as untrusted input and validated before
+# any of its route names or measurements are added to the sticky comment.
 on:
   workflow_run:
     workflows: ['CI']
@@ -15,6 +17,7 @@ on:
 
 permissions:
   actions: read
+  contents: read
   pull-requests: write
 
 jobs:
@@ -23,10 +26,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Checkout trusted workflow scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Download bundle-size measurements
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: bundle-size-report
+          path: bundle-size-report
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+      - name: Format bundle-size diff
+        run: node scripts/bundle-size-comment.mjs bundle-size-report > bundle-size-comment.md
       - name: Post or update PR comment
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
+            const fs = require('node:fs');
             const run = context.payload.workflow_run;
             const runId = run.id;
             const headSha = run.head_sha;
@@ -62,6 +82,7 @@ jobs:
               ['Test', 'test', 'test', 'npm test'],
               ['Coverage', 'coverage', 'Coverage', 'npm run coverage'],
               ['Build', 'build', 'build', 'npm run build'],
+              ['Bundle size', 'bundle-size', 'Bundle size', 'npm run bundle-size'],
               ['Visual', 'visual', 'Visual regression', 'npm run test:visual'],
             ];
 
@@ -85,9 +106,10 @@ jobs:
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${runId}`;
 
             const marker = '<!-- ci-status-comment -->';
+            const bundleSizeReport = fs.readFileSync('bundle-size-comment.md', 'utf8');
             let body = `${marker}\n### CI status\n\n`;
             body += jobs.map(([label, key]) => `- ${icon(results[key])} **${label}**`).join('\n');
-            body += `\n\n[Full run details](${runUrl})`;
+            body += `\n\n[Full run details](${runUrl})\n\n${bundleSizeReport}`;
 
             const runAttempt = Number(run.run_attempt ?? 1);
 

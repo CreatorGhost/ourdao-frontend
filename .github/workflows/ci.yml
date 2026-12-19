@@ -317,7 +317,7 @@ jobs:
           fi
       - name: Install Stellar CLI
         env:
-          STELLAR_CLI_VERSION: "30.0.1"
+          STELLAR_CLI_VERSION: '30.0.1'
         run: |
           curl -fsSL "https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_CLI_VERSION}/stellar-cli-${STELLAR_CLI_VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
             | tar -xz -C /usr/local/bin stellar
@@ -429,6 +429,16 @@ jobs:
           name: bundle-composition
           path: bundle-composition-current.json
           if-no-files-found: ignore
+      - name: Upload bundle-size measurements for PR comment
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle-size-report
+          path: |
+            bundle-size-baseline.json
+            bundle-size-current.json
+          if-no-files-found: ignore
+          retention-days: 1
 
   lighthouse-ci:
     if: github.event_name != 'schedule'

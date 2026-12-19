@@ -7,6 +7,10 @@ const ci = readFileSync(resolve(__dirname, '../.github/workflows/ci.yml'), 'utf8
   /\r\n/g,
   '\n'
 )
+const statusComment = readFileSync(
+  resolve(__dirname, '../.github/workflows/ci-status-comment.yml'),
+  'utf8'
+).replace(/\r\n/g, '\n')
 
 // Top-level job bodies keyed by name, from `  name:` to the next one. Commented
 // lines are dropped so the #143 design note doesn't count as configuration.
@@ -40,15 +44,11 @@ describe('CI workflow', () => {
   })
 
   it('reports every status-job dependency in the PR status comment', () => {
-    const comment = readFileSync(
-      resolve(__dirname, '../.github/workflows/ci-status-comment.yml'),
-      'utf8'
-    )
     // Rows are matched by exact job name, never by substring (`test` would also
     // match the informational Node legs and the e2e job).
-    expect(comment).not.toMatch(/\.includes\(key\)/)
-    expect(comment).toContain('j.name === jobName')
-    const rows = [...comment.matchAll(/^\s*\['[^']+', '([^']+)', '([^']+)', '[^']+'\],$/gm)]
+    expect(statusComment).not.toMatch(/\.includes\(key\)/)
+    expect(statusComment).toContain('j.name === jobName')
+    const rows = [...statusComment.matchAll(/^\s*\['[^']+', '([^']+)', '([^']+)', '[^']+'\],$/gm)]
     expect(rows.length).toBeGreaterThan(0)
     for (const [, , jobName] of rows) {
       // A row's job name must be a real job's `name:` (or its id when unnamed).
@@ -72,5 +72,14 @@ describe('CI workflow', () => {
 
   it('enforces format:check in the lint job (#588)', () => {
     expect(jobs.lint).toContain('npm run format:check')
+  })
+
+  it('publishes measured route sizes in the sticky PR comment', () => {
+    expect(jobs['bundle-size']).toContain('name: bundle-size-report')
+    expect(jobs['bundle-size']).toContain('bundle-size-baseline.json')
+    expect(jobs['bundle-size']).toContain('bundle-size-current.json')
+    expect(statusComment).toContain('actions/download-artifact@')
+    expect(statusComment).toContain('node scripts/bundle-size-comment.mjs')
+    expect(statusComment).toContain('bundleSizeReport')
   })
 })
