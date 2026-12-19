@@ -18,6 +18,7 @@ export function ContractSummary() {
     data: contractInfo,
     isLoading,
     isError,
+    error,
   } = useQuery({
     queryKey: queryKeys.contractInfo(),
     enabled: isContractConfigured(),
@@ -31,7 +32,13 @@ export function ContractSummary() {
   })
 
   if (isError) {
-    return <div className="text-red-500">Failed to load contract information</div>
+    const message = error instanceof Error ? error.message : String(error)
+    return (
+      <div className="text-red-500">
+        <div>Failed to load contract information</div>
+        <div className="text-sm font-mono break-words">{message}</div>
+      </div>
+    )
   }
 
   if (isLoading) {
