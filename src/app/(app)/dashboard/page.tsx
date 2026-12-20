@@ -16,6 +16,7 @@ import {
   TrophyIcon,
 } from '@/lib/icons'
 import { useDAOStats, useUserData, useRewards, useDAOEvents, useVotingWeight, eventLabel } from '@/hooks/useDAO'
+import { useStatsHistory } from '@/hooks/dao/proposal-reads'
 import { useRequireMember } from '@/hooks/useRequireMember'
 import { LoadError } from '@/components/LoadError'
 import { useAnnounceLoad } from '@/lib/useAnnounceLoad'
@@ -25,6 +26,7 @@ import { MEMBER_STATUS_LABELS, NON_MEMBER_LABEL } from '@/constants'
 import toast from 'react-hot-toast'
 import { useIsMobile, useResponsiveCardLayout } from '@/lib/responsive'
 import { LoadingSpinner } from '@/components/ui/skeleton'
+import { StatCard } from '@/components/ui/stat-card'
 import { PageHeader } from '@/components/PageHeader'
 
 export default function DashboardPage() {
@@ -227,55 +229,9 @@ export default function DashboardPage() {
         <div className={`${isMobile ? 'space-y-4' : 'space-y-8 lg:col-span-2'}`}>
           {/* Stats Cards */}
           <div className={`grid ${getCardGridClass(3)} gap-3 sm:gap-6`}>
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center">
-                  <div className="mr-4 rounded-full bg-blue-50 p-3 dark:bg-blue-950/50">
-                    <CurrencyDollarIcon className="h-8 w-8 text-blue-600 dark:text-blue-400" />
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground text-sm font-medium">Share Balance</p>
-                    <p className="text-foreground text-2xl font-bold">
-                      {formatToken(userData.member?.shareBalance || BigInt(0))}
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center">
-                  <div className="mr-4 rounded-full bg-purple-50 p-3 dark:bg-purple-950/50">
-                    <ChartBarIcon className="h-8 w-8 text-purple-600 dark:text-purple-400" />
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground text-sm font-medium">Claimable Yield</p>
-                    <p className="text-foreground text-2xl font-bold">
-                      {formatToken(userData.pendingYield)}
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center">
-                  <div className="mr-4 rounded-full bg-yellow-50 p-3 dark:bg-yellow-950/50">
-                    <BanknotesIcon
-                      className={`h-8 w-8 ${userData.hasActiveLoan ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}
-                    />
-                  </div>
-                  <div>
-                    <p className="text-muted-foreground text-sm font-medium">Active Loan</p>
-                    <p className="text-foreground text-2xl font-bold">
-                      {userData.hasActiveLoan ? 'Yes' : 'No'}
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            <StatCard label="Share Balance" value={formatToken(userData.member?.shareBalance || BigInt(0))} icon={CurrencyDollarIcon} tint="bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400" />
+            <StatCard label="Claimable Yield" value={formatToken(userData.pendingYield)} icon={ChartBarIcon} tint="bg-purple-50 text-purple-600 dark:bg-purple-950/50 dark:text-purple-400" />
+            <StatCard label="Active Loan" value={userData.hasActiveLoan ? 'Yes' : 'No'} icon={BanknotesIcon} tint="bg-yellow-50 text-green-600 dark:bg-yellow-950/50 dark:text-green-400" />
           </div>
 
           {/* Rewards Section */}
@@ -336,6 +292,7 @@ export default function DashboardPage() {
               </div>
             </CardContent>
           </Card>
+          <LoanActivityHistoryCard />
         </div>
 
         {/* Sidebar */}

@@ -20,15 +20,18 @@ const networkConfig: Record<string, { label: string; className: string }> = {
 }
 
 export function NetworkBadge() {
-  const { walletNetwork, isConnected } = useWallet()
+  const { walletNetwork, appNetwork, isConnected } = useWallet()
 
   // No wallet connected: don't render a badge
   if (!isConnected || !walletNetwork) {
     return null
   }
 
-  const config = networkConfig[networkConfig[walletNetwork] ? walletNetwork : ''] || {
-    label: walletNetwork,
+  // Show the network the app is configured to use. The wallet label is only
+  // the connected extension's current network and can be stale while the app
+  // is pointed at another deployment/network (#729).
+  const config = networkConfig[walletNetwork] || networkConfig[appNetwork?.toUpperCase()] || {
+    label: appNetwork || walletNetwork,
     className: 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300',
   }
 
