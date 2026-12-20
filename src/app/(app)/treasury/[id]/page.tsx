@@ -397,7 +397,7 @@ export default function TreasuryProposalDetailPage() {
                 <div className="flex justify-between">
                   <dt className="text-blue-700 dark:text-blue-300">Amount:</dt>
                   <dd className="font-medium text-blue-900 dark:text-blue-100">
-                    {formatToken(proposal.amount, { displayDecimals: 7 })} {token.code}
+                    {formatToken(proposal.amount, { displayDecimals: 7 })} {token.symbol}
                   </dd>
                 </div>
                 <div className="flex justify-between">
@@ -422,6 +422,15 @@ export default function TreasuryProposalDetailPage() {
                 className="w-full gap-2"
                 onClick={() => {
                   if (pendingCommit) {
+                    // #760: a repeat download is a second file on disk; confirm before saving it again.
+                    if (
+                      saltBackedUp &&
+                      !window.confirm(
+                        'You already downloaded a salt backup for this vote. Download it again? It contains the same salt, so do not keep two different files.'
+                      )
+                    ) {
+                      return
+                    }
                     exportSalt(pendingCommit.salt)
                     setSaltBackedUp(true)
                   }

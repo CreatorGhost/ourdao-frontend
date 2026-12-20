@@ -210,6 +210,41 @@ describe('useToken (#558, #559, #560, #592)', () => {
     expect(result.current.hasSufficientBalance(BigInt(5_000_000))).toBe(false)
   })
 
+  it('#759: a timed-out balance read is reported as unavailable, not as a zero balance', async () => {
+    mockGetBalance.mockRejectedValue(
+      Object.assign(new Error('timeout exceeded'), { name: 'TimeoutError' })
+    )
+
+    const { result } = renderHook(() => useToken(), { wrapper: createWrapper() })
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true)
+    })
+    expect(result.current.isLoading).toBe(false)
+    expect(result.current.hasSufficientBalance(BigInt(5_000_000))).toBe(true)
+  })
+
+  it('#759: a thrown balance error is distinguishable from a loaded zero balance', async () => {
+    mockGetBalance.mockRejectedValueOnce(new Error('RPC down'))
+
+    const { result } = renderHook(() => useToken(), { wrapper: createWrapper() })
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true)
+    })
+
+    mockGetBalance.mockResolvedValue(BigInt(0))
+    await act(async () => {
+      result.current.refetch()
+    })
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(false)
+    })
+    expect(result.current.balance).toBe(BigInt(0))
+    expect(result.current.hasSufficientBalance(BigInt(1))).toBe(false)
+  })
+
   it('#818: preserves precision for amounts with more than 7 decimal places and avoids bare zero for tiny balances', async () => {
     mockGetDecimals.mockResolvedValue(18)
     mockGetBalance.mockResolvedValue(BigInt(1))
