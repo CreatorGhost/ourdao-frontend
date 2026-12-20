@@ -46,6 +46,11 @@ export default function DocumentUpload({
 
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  // Threshold for showing detailed progress (1MB)
+  const PROGRESS_THRESHOLD_BYTES = 1024 * 1024
+  const totalFileSize = files.reduce((sum, file) => sum + file.size, 0)
+  const showDetailedProgress = totalFileSize > PROGRESS_THRESHOLD_BYTES
+
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
       e.preventDefault()
@@ -88,6 +93,11 @@ export default function DocumentUpload({
   }
 
   const handleUpload = async () => {
+    // Guard against concurrent uploads
+    if (uploading) {
+      return
+    }
+
     if (files.length === 0) {
       onError?.('Please select files to upload')
       return
@@ -421,16 +431,35 @@ export default function DocumentUpload({
       {/* Upload Progress */}
       {uploading && (
         <div className="space-y-2">
-          <div className="text-muted-foreground flex items-center justify-between text-sm">
-            <span>Uploading...</span>
-            <span>{Math.round(uploadProgress)}%</span>
-          </div>
-          <div className="bg-muted h-2 w-full rounded-full">
+          {showDetailedProgress ? (
+            <>
+              <div className="text-muted-foreground flex items-center justify-between text-sm">
+                <span>Uploading...</span>
+                <span>{Math.round(uploadProgress)}%</span>
+              </div>
+              <div className="bg-muted h-2 w-full rounded-full overflow-hidden">
+                <div
+                  className="h-2 rounded-full bg-blue-600 transition-all duration-300"
+                  style={{ width: `${uploadProgress}%` }}
+                  role="progressbar"
+                  aria-valuenow={uploadProgress}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-label="Upload progress"
+                />
+              </div>
+            </>
+          ) : (
             <div
-              className="h-2 rounded-full bg-blue-600 transition-all duration-300"
-              style={{ width: `${uploadProgress}%` }}
-            />
-          </div>
+              className="text-muted-foreground flex items-center justify-center space-x-2 text-sm"
+              role="status"
+              aria-live="polite"
+              aria-label="Upload in progress"
+            >
+              <div className="h-4 w-4 animate-spin rounded-full border-b-2 border-blue-600" />
+              <span>Uploading...</span>
+            </div>
+          )}
         </div>
       )}
 

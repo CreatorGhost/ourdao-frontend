@@ -32,6 +32,7 @@ export function useDocumentContent(
     queryKey: queryKeys.document(doc.hash, userAddress),
     queryFn: () => downloadFromIPFS(doc.hash, false),
     enabled: hasAccess && !doc.encrypted,
+    staleTime: 5 * 60 * 1000, // 5 minutes - documents don't change once uploaded
   })
 
   const decryptMutation = useMutation({

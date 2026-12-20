@@ -117,14 +117,45 @@ export default function DocumentViewer({
     return '📁'
   }
 
-  const canPreview = (type: string) => {
-    return (
+  const canPreview = (type: string, name: string) => {
+    // Check by MIME type
+    if (
       type.startsWith('image/') ||
       type.startsWith('text/') ||
       type.includes('pdf') ||
       type.startsWith('video/') ||
       type.startsWith('audio/')
-    )
+    ) {
+      return true
+    }
+
+    // Check by file extension for common non-previewable types
+    const ext = name.toLowerCase().split('.').pop() || ''
+    const nonPreviewableExtensions = [
+      'docx',
+      'doc',
+      'xlsx',
+      'xls',
+      'pptx',
+      'ppt',
+      'zip',
+      'rar',
+      '7z',
+      'tar',
+      'gz',
+      'exe',
+      'dmg',
+      'pkg',
+      'deb',
+      'rpm',
+    ]
+
+    if (nonPreviewableExtensions.includes(ext)) {
+      return false
+    }
+
+    // Default to attempting preview for unknown types
+    return type.startsWith('text/') || type === 'application/octet-stream'
   }
 
   const renderPreview = () => {
@@ -366,23 +397,39 @@ export default function DocumentViewer({
         {/* Content preview */}
         {content && !loading && (
           <div className="space-y-4">
-            {canPreview(doc.type) ? (
+            {canPreview(doc.type, doc.name) ? (
               <div className="space-y-4">
                 <h4 className="text-foreground font-medium">Preview</h4>
                 {renderPreview()}
               </div>
             ) : (
-              <div className="bg-muted rounded-lg py-12 text-center">
-                <DocumentIcon className="text-muted-foreground mx-auto h-12 w-12" />
-                <p className="text-muted-foreground mt-4 text-sm">
-                  Preview not available for this file type
+              <div className="bg-muted rounded-lg border-2 border-dashed border-gray-300 py-16 text-center dark:border-gray-600">
+                <DocumentIcon className="text-muted-foreground mx-auto h-16 w-16 mb-4" />
+                <h4 className="text-foreground mb-2 text-lg font-semibold">
+                  Preview Not Available
+                </h4>
+                <p className="text-muted-foreground mb-6 text-sm max-w-md mx-auto">
+                  This file type ({doc.type || 'unknown'}) cannot be previewed in the browser.
+                  Download the file to view it on your device.
                 </p>
-                <button
-                  onClick={downloadDocument}
-                  className="mt-4 rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
-                >
-                  Download to View
-                </button>
+                <div className="flex items-center justify-center gap-3">
+                  <button
+                    onClick={downloadDocument}
+                    className="inline-flex items-center space-x-2 rounded-md bg-blue-600 px-6 py-3 text-white hover:bg-blue-700 transition-colors"
+                  >
+                    <ArrowDownTrayIcon className="h-5 w-5" />
+                    <span>Download to View</span>
+                  </button>
+                  <a
+                    href={getIPFSUrl(doc.hash)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center space-x-2 rounded-md border border-gray-300 bg-white px-6 py-3 text-gray-700 hover:bg-gray-50 transition-colors dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                  >
+                    <ShareIcon className="h-5 w-5" />
+                    <span>Open in IPFS</span>
+                  </a>
+                </div>
               </div>
             )}
           </div>

@@ -252,7 +252,8 @@ export async function uploadToIPFS(
   file: File,
   encrypt: boolean = false,
   password?: string,
-  wallet?: { address: string; signMessage: (message: string) => Promise<string> }
+  wallet?: { address: string; signMessage: (message: string) => Promise<string> },
+  onProgress?: (progress: number) => void
 ): Promise<{ hash: string; size: number; encrypted: boolean }> {
   // An encrypted upload with no password must fail, never fall through to
   // pinning the plaintext on public IPFS.
@@ -292,10 +293,79 @@ export async function uploadToIPFS(
   // requires an ArrayBuffer-backed one specifically, so copy into a fresh
   // Uint8Array to satisfy that (no behavior change) — same fix as
   // DocumentViewer.tsx's preview blob.
+  const blob = new Blob([new Uint8Array(processedData)], { type: 'application/octet-stream' })
+
+  // Use XHR for progress tracking if callback is provided
+  if (onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest()
+
+      // Event handlers that can be cleaned up
+      const progressHandler = (e: ProgressEvent) => {
+        if (e.lengthComputable) {
+          const progress = Math.round((e.loaded / e.total) * 100)
+          onProgress(progress)
+        }
+      }
+
+      const cleanup = () => {
+        xhr.upload.removeEventListener('progress', progressHandler)
+        xhr.removeEventListener('load', loadHandler)
+        xhr.removeEventListener('error', errorHandler)
+        xhr.removeEventListener('abort', abortHandler)
+      }
+
+      const loadHandler = () => {
+        cleanup()
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            const { hash } = JSON.parse(xhr.responseText) as { hash: string }
+            resolve({
+              hash,
+              size: processedData.length,
+              encrypted: encrypt,
+            })
+          } catch (err) {
+            reject(new Error('Invalid response from server'))
+          }
+        } else {
+          try {
+            const body = JSON.parse(xhr.responseText) as { error?: string }
+            reject(new Error(body.error || `Document upload failed (${xhr.status})`))
+          } catch {
+            reject(new Error(`Document upload failed (${xhr.status})`))
+          }
+        }
+      }
+
+      const errorHandler = () => {
+        cleanup()
+        reject(new Error('Network error during upload'))
+      }
+
+      const abortHandler = () => {
+        cleanup()
+        reject(new Error('Upload was aborted'))
+      }
+
+      xhr.upload.addEventListener('progress', progressHandler)
+      xhr.addEventListener('load', loadHandler)
+      xhr.addEventListener('error', errorHandler)
+      xhr.addEventListener('abort', abortHandler)
+
+      xhr.open('POST', '/api/documents')
+      Object.entries(headers).forEach(([key, value]) => {
+        xhr.setRequestHeader(key, value)
+      })
+      xhr.send(blob)
+    })
+  }
+
+  // Fall back to fetch for small files or when progress tracking is not needed
   const res = await fetch('/api/documents', {
     method: 'POST',
     headers,
-    body: new Blob([new Uint8Array(processedData)], { type: 'application/octet-stream' }),
+    body: blob,
   })
 
   if (!res.ok) {
@@ -480,15 +550,31 @@ export async function uploadMultipleDocuments(
 
   const results: DocumentMetadata[] = []
 
+  // Calculate total size for weighted progress
+  const totalBytes = files.reduce((sum, file) => sum + file.size, 0)
+  let uploadedBytes = 0
+
   for (let i = 0; i < files.length; i++) {
     const file = files[i]
-    const uploadResult = await uploadToIPFS(file, encrypt, password, wallet)
+    
+    // Calculate progress weighted by file size
+    const fileProgressCallback = onProgress
+      ? (fileProgress: number) => {
+          const currentFileBytes = (file.size * fileProgress) / 100
+          const totalProgress = ((uploadedBytes + currentFileBytes) / totalBytes) * 100
+          onProgress(Math.round(totalProgress))
+        }
+      : undefined
+
+    const uploadResult = await uploadToIPFS(file, encrypt, password, wallet, fileProgressCallback)
+    uploadedBytes += file.size
     const metadata = createDocumentMetadata(file, uploadResult.hash, encrypt, actualPermissions)
     results.push(metadata)
+  }
 
-    if (onProgress) {
-      onProgress(Math.round(((i + 1) / files.length) * 100))
-    }
+  // Ensure we report 100% when done
+  if (onProgress) {
+    onProgress(100)
   }
 
   return results
