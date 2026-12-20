@@ -147,3 +147,62 @@ describe('useProposalFilters: combined and immutability', () => {
     expect(ids(input)).toEqual(snapshot)
   })
 })
+
+describe('useProposalFilters: ending soon (#739)', () => {
+  // Real clock with wide margins (hours), so no fake timers are needed and the
+  // window maths stays deterministic within a test run.
+  const NOW = Math.floor(Date.now() / 1000)
+  const HOUR = 3600
+
+  const closing = (
+    overrides: Partial<FilterableProposal> & { id: number }
+  ): FilterableProposal => ({
+    status: 2,
+    votingEndTime: NOW + 2 * HOUR,
+    ...overrides,
+  })
+
+  const closers = [
+    closing({ id: 1, votingEndTime: NOW + 2 * HOUR }),
+    closing({ id: 2, votingEndTime: NOW + 1 * HOUR }),
+    closing({ id: 3, votingEndTime: NOW + 23 * HOUR }),
+    // Outside the 24h window.
+    closing({ id: 4, votingEndTime: NOW + 25 * HOUR }),
+    // Already closed.
+    closing({ id: 5, votingEndTime: NOW - HOUR }),
+    // No known end time.
+    closing({ id: 6, votingEndTime: undefined }),
+    // In the window but not open for voting.
+    closing({ id: 7, status: 3, votingEndTime: NOW + HOUR }),
+  ]
+
+  it('keeps only active proposals closing within 24h, soonest first', () => {
+    expect(ids(run(closers, { endingSoon: '1' }))).toEqual([2, 1, 3])
+  })
+
+  it('returns everything when the param is absent or not "1"', () => {
+    expect(ids(run(closers))).toEqual([7, 6, 5, 4, 3, 2, 1])
+    expect(ids(run(closers, { endingSoon: '0' }))).toEqual([7, 6, 5, 4, 3, 2, 1])
+  })
+
+  it('composes with the status filter', () => {
+    expect(ids(run(closers, { endingSoon: '1', status: '2' }))).toEqual([2, 1, 3])
+    expect(ids(run(closers, { endingSoon: '1', status: '3' }))).toEqual([])
+  })
+
+  it('composes with the search filter', () => {
+    const searchable = [
+      closing({ id: 1, votingEndTime: NOW + HOUR, purpose: 'buy rails' }),
+      closing({ id: 2, votingEndTime: NOW + 2 * HOUR, purpose: 'buy bolts' }),
+      closing({ id: 3, votingEndTime: NOW + 3 * HOUR, purpose: 'hire staff' }),
+    ]
+    expect(ids(run(searchable, { endingSoon: '1', search: 'buy' }))).toEqual([1, 2])
+  })
+
+  it('does not mutate the input array', () => {
+    const input = [...closers]
+    const snapshot = ids(input)
+    run(input, { endingSoon: '1' })
+    expect(ids(input)).toEqual(snapshot)
+  })
+})

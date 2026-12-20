@@ -105,6 +105,37 @@ describe('ProposalTimeline event rendering (#597)', () => {
     expect(await screen.findByText('mystery_evt')).toBeInTheDocument()
   })
 
+  it('renders quorum-reached and vote-passed events with distinct markers (#740)', async () => {
+    mockGetLoanTimeline.mockResolvedValue([
+      { symbol: 'loan_wait', ledger: 106, tx_hash: null, created_at: '2026-01-02T00:00:00Z' },
+      { symbol: 'loan_appr', ledger: 110, tx_hash: null, created_at: '2026-01-03T00:00:00Z' },
+    ])
+    const { container } = renderWithProviders(<ProposalTimeline kind="loan" id={7} />)
+
+    await screen.findByText('Loan approved, awaiting treasury funds')
+
+    const quorumMarker = screen.getByTestId('timeline-marker-quorum')
+    const passedMarker = screen.getByTestId('timeline-marker-passed')
+    expect(quorumMarker).toBeInTheDocument()
+    expect(passedMarker).toBeInTheDocument()
+    // The two milestone markers must not share the default (generic) styling.
+    expect(quorumMarker.className).not.toEqual(passedMarker.className)
+    expect(quorumMarker.className).toContain('amber')
+    expect(passedMarker.className).toContain('emerald')
+    // Non-milestone events keep the default marker with no milestone testid.
+    expect(container.querySelector('[data-testid^="timeline-marker-"]')).not.toBeNull()
+  })
+
+  it('renders a proposal with only one milestone event correctly (#740)', async () => {
+    mockGetTreasuryTimeline.mockResolvedValue([
+      { symbol: 'tre_wait', ledger: 50, tx_hash: null, created_at: '2026-01-02T00:00:00Z' },
+    ])
+    renderWithProviders(<ProposalTimeline kind="treasury" id={3} />)
+
+    expect(await screen.findByTestId('timeline-marker-quorum')).toBeInTheDocument()
+    expect(screen.queryByTestId('timeline-marker-passed')).not.toBeInTheDocument()
+  })
+
   it('renders the treasury timeline through the treasury query', async () => {
     mockGetTreasuryTimeline.mockResolvedValue([
       { symbol: 'tre_vote', ledger: 9, tx_hash: null, created_at: '2026-01-01T00:00:00Z' },

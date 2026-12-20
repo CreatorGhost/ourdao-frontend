@@ -286,6 +286,10 @@ export interface UITreasuryProposal {
   votesFor: number
   votesAgainst: number
   creationTime: number
+  /** Unix seconds when voting closes; derived from the creation time and the
+   *  governance period fallback (the contract stores no per-proposal voting
+   *  period for treasury proposals). 0 when creation time is unknown (#739). */
+  votingEndTime: number
   isPrivate: boolean
   hasVoted: boolean
 }
@@ -325,6 +329,7 @@ export function mapTreasuryProposal(
       votesFor: 0,
       votesAgainst: 0,
       creationTime: 0,
+      votingEndTime: 0,
       isPrivate: false,
       hasVoted,
     }
@@ -332,6 +337,12 @@ export function mapTreasuryProposal(
   const v = parsed.data
   const code = TREASURY_STATUS_CODES[v.status] ?? 0
   const reason = v.reason
+  // Same window the finalize buttons use (see governance/treasury pages):
+  // creation + voting period, doubled for private commit-reveal proposals.
+  const votingEndTime =
+    v.created_at > 0
+      ? v.created_at + GOVERNANCE_PERIOD_FALLBACKS.votingPeriod * (v.private ? 2 : 1)
+      : 0
   return {
     id: v.id,
     proposer: v.proposer,
@@ -343,6 +354,7 @@ export function mapTreasuryProposal(
     votesFor: v.for_votes,
     votesAgainst: v.against_votes,
     creationTime: v.created_at,
+    votingEndTime,
     isPrivate: v.private,
     hasVoted,
   }

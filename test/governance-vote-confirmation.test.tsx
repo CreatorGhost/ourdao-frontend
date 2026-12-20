@@ -84,6 +84,11 @@ vi.mock('@/hooks/useDAO', () => ({
 vi.mock('@/hooks/useProposalFilters', () => ({
   useProposalFilters: vi.fn((proposals) => ({
     filteredItems: proposals,
+    filters: { search: '', status: 'all', sort: 'newest', endingSoon: false },
+    setSearch: vi.fn(),
+    setStatus: vi.fn(),
+    setSort: vi.fn(),
+    setEndingSoon: vi.fn(),
   })),
 }))
 

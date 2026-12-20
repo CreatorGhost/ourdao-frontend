@@ -216,7 +216,12 @@ export default function DashboardPage() {
               <div className="text-right">
                 <div className="text-muted-foreground text-sm">Voting Weight</div>
                 <div className="text-foreground text-2xl font-bold">
-                  {userData.votingWeight ?? '—'}
+                  {contractWeight.isError
+                    ? 'Unavailable'
+                    : (contractWeight.votingWeight ?? userData.votingWeight ?? '—')}
+                </div>
+                <div className="text-muted-foreground text-xs">
+                  Current balance — an open proposal uses your snapshot weight
                 </div>
               </div>
             </div>

@@ -181,6 +181,10 @@ describe('DashboardPage', () => {
       expect(screen.getByText('Voting Weight').nextElementSibling).toHaveTextContent(/^4$/),
     )
     expect(mockGetVotingWeight).toHaveBeenCalledWith('GALICE')
+    // The figure is labelled as the current balance, not the proposal snapshot (#741).
+    expect(
+      screen.getByText('Current balance — an open proposal uses your snapshot weight')
+    ).toBeInTheDocument()
   })
 
   it('shows the weight as unavailable, not zero, when the read fails (#603)', async () => {

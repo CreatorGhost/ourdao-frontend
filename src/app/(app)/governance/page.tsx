@@ -419,6 +419,21 @@ export default function GovernancePage() {
         />
       </div>
 
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          size="sm"
+          variant={loanFilters.filters.endingSoon ? 'default' : 'outline'}
+          aria-pressed={loanFilters.filters.endingSoon}
+          onClick={() => loanFilters.setEndingSoon(!loanFilters.filters.endingSoon)}
+        >
+          Ending soon
+        </Button>
+        <span className="text-muted-foreground text-xs">
+          Show active proposals closing within 24 hours, soonest first
+        </span>
+      </div>
+
       <Tabs defaultValue="loans" className="w-full">
         <TabsList className="grid w-full max-w-md grid-cols-2">
           <TabsTrigger value="loans">Loan Proposals</TabsTrigger>

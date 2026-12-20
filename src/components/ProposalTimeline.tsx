@@ -21,6 +21,19 @@ interface ProposalTimelineProps {
 import { useMemo } from 'react'
 import { AddressLink } from '@/components/AddressLink'
 
+/**
+ * Milestone events get distinct markers so "quorum reached" and "vote passed"
+ * no longer read as the same step (#740). Quorum-reached events (proposal
+ * approved but awaiting funds) render amber; vote-passed events (approved and
+ * disbursed/executed) render emerald. Everything else keeps the default dot.
+ */
+const MILESTONE_MARKERS: Record<string, { milestone: 'quorum' | 'passed'; markerClass: string }> = {
+  loan_wait: { milestone: 'quorum', markerClass: 'bg-amber-100 dark:bg-amber-900/40' },
+  tre_wait: { milestone: 'quorum', markerClass: 'bg-amber-100 dark:bg-amber-900/40' },
+  loan_appr: { milestone: 'passed', markerClass: 'bg-emerald-100 dark:bg-emerald-900/40' },
+  tre_exec: { milestone: 'passed', markerClass: 'bg-emerald-100 dark:bg-emerald-900/40' },
+}
+
 export function ProposalTimeline({
   kind,
   id,
@@ -100,35 +113,54 @@ export function ProposalTimeline({
       <CardContent className="space-y-4">
         {timeline && timeline.length > 0 ? (
           <div className="border-border relative ml-3 space-y-4 border-l pl-4">
-            {timeline.map((ev, idx) => (
-              <div key={`${ev.symbol}-${ev.ledger}-${idx}`} className="relative">
-                <span className="bg-primary-100 text-primary-600 dark:bg-primary-900/30 absolute top-1 -left-[23px] flex h-4 w-4 items-center justify-center rounded-full">
-                  <span className="h-2 w-2 rounded-full bg-blue-600 dark:bg-blue-400" />
-                </span>
-                <div className="flex flex-col">
-                  <div className="flex items-center justify-between">
-                    <span className="text-foreground text-sm font-medium">
-                      {eventLabel(ev.symbol)}
+            {timeline.map((ev, idx) => {
+              const milestone = MILESTONE_MARKERS[ev.symbol]
+              return (
+                <div key={`${ev.symbol}-${ev.ledger}-${idx}`} className="relative">
+                  <span
+                    data-testid={milestone ? `timeline-marker-${milestone.milestone}` : undefined}
+                    className={`absolute top-1 -left-[23px] flex h-4 w-4 items-center justify-center rounded-full ${
+                      milestone?.markerClass ??
+                      'bg-primary-100 text-primary-600 dark:bg-primary-900/30'
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        milestone?.milestone === 'quorum'
+                          ? 'bg-amber-500 dark:bg-amber-400'
+                          : milestone?.milestone === 'passed'
+                            ? 'bg-emerald-500 dark:bg-emerald-400'
+                            : 'bg-blue-600 dark:bg-blue-400'
+                      }`}
+                    />
+                  </span>
+                  <div className="flex flex-col">
+                    <div className="flex items-center justify-between">
+                      <span className="text-foreground text-sm font-medium">
+                        {eventLabel(ev.symbol)}
+                      </span>
+                      <span className="text-muted-foreground text-xs">Ledger {ev.ledger}</span>
+                    </div>
+                    <span className="text-muted-foreground text-xs">
+                      {formatDate(ev.created_at)}
                     </span>
-                    <span className="text-muted-foreground text-xs">Ledger {ev.ledger}</span>
+                    {(() => {
+                      const txUrl = ev.tx_hash ? getTransactionUrl(ev.tx_hash) : null
+                      return txUrl ? (
+                        <a
+                          href={txUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1 inline-flex items-center text-xs text-blue-600 hover:underline dark:text-blue-400"
+                        >
+                          Tx {ev.tx_hash!.slice(0, 8)}... <ExternalLink className="ml-1 h-3 w-3" />
+                        </a>
+                      ) : null
+                    })()}
                   </div>
-                  <span className="text-muted-foreground text-xs">{formatDate(ev.created_at)}</span>
-                  {(() => {
-                    const txUrl = ev.tx_hash ? getTransactionUrl(ev.tx_hash) : null
-                    return txUrl ? (
-                      <a
-                        href={txUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-1 inline-flex items-center text-xs text-blue-600 hover:underline dark:text-blue-400"
-                      >
-                        Tx {ev.tx_hash!.slice(0, 8)}... <ExternalLink className="ml-1 h-3 w-3" />
-                      </a>
-                    ) : null
-                  })()}
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         ) : fallbackDates ? (
           <div className="space-y-3">
