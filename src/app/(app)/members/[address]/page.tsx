@@ -2,12 +2,21 @@
 
 import { useParams } from 'next/navigation'
 import { PageHeader } from '@/components/PageHeader'
-import { useMemberSummary, useMemberActivity, useMemberOverview, eventLabel } from '@/hooks/useDAO'
+import {
+  useMemberSummary,
+  useMemberActivity,
+  useMemberOverview,
+  useLoanProposals,
+  useTreasuryProposals,
+  eventLabel,
+} from '@/hooks/useDAO'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { formatToken, formatDate } from '@/lib/utils'
 import { formatStellarAddress, getAddressUrl } from '@/lib/stellar'
-import { User, Coins, Layers, Clock, ExternalLink, CreditCard, Bell } from 'lucide-react'
+import { computeGovernanceParticipation } from '@/lib/governance-participation'
+import { User, Coins, Layers, Clock, ExternalLink, CreditCard, Bell, Vote } from 'lucide-react'
+import { useMemo } from 'react'
 
 export default function MemberProfilePage() {
   const params = useParams()
@@ -18,6 +27,45 @@ export default function MemberProfilePage() {
   // #644: single overview read from the contract (member record, stake, yield, name, delegate).
   const { overview, isLoading: isOverviewLoading } = useMemberOverview(address)
   const { activity, isLoading: isActivityLoading } = useMemberActivity(address, 50)
+  const { proposals: loanProposals } = useLoanProposals()
+  const { proposals: treasuryProposals } = useTreasuryProposals()
+
+  // #746: never map over a missing loan history — new members have none.
+  const loanHistory = overview?.loanHistory ?? []
+
+  // #747: participation rate from already-fetched proposal lists + this
+  // member's activity feed (no extra contract calls).
+  const participation = useMemo(() => {
+    const joinRaw = summary?.joined_at
+    const joinTime = joinRaw ? new Date(joinRaw).getTime() / 1000 : 0
+    const all = [
+      ...loanProposals.map((p) => ({ id: p.id, creationTime: p.creationTime })),
+      ...treasuryProposals.map((p) => ({ id: p.id, creationTime: p.creationTime })),
+    ]
+    const votedIds = new Set<number>()
+    for (const ev of activity) {
+      if (ev.symbol !== 'loan_vote' && ev.symbol !== 'tre_vote' && ev.symbol !== 'committed') {
+        continue
+      }
+      const topics = Array.isArray(ev.topics) ? ev.topics : []
+      const proposalId = Number(topics[1])
+      if (Number.isFinite(proposalId) && ev.symbol !== 'committed') {
+        votedIds.add(proposalId)
+      }
+      const data = ev.data
+      if (data && typeof data === 'object' && !Array.isArray(data)) {
+        const d = data as Record<string, unknown>
+        const fromData = Number(d['proposal_id'] ?? d['proposalId'] ?? d['id'])
+        if (Number.isFinite(fromData)) votedIds.add(fromData)
+      }
+    }
+    return computeGovernanceParticipation(
+      all.map((p) => ({ creationTime: p.creationTime })),
+      votedIds,
+      all.map((p) => p.id),
+      joinTime
+    )
+  }, [loanProposals, treasuryProposals, activity, summary?.joined_at])
 
   // Non-member guard: show a clear state when the contract confirms this
   // address is not a DAO member (overview loaded, isMember explicitly false).
@@ -72,6 +120,12 @@ export default function MemberProfilePage() {
                 </div>
                 <p className="text-muted-foreground mt-0.5 text-xs">
                   Joined: {summary?.joined_at ? formatDate(summary.joined_at) : 'Active'}
+                </p>
+                <p className="text-muted-foreground mt-0.5 flex items-center gap-1 text-xs">
+                  <Vote className="h-3 w-3" aria-hidden="true" />
+                  {participation.percent === null
+                    ? 'No proposals since joining yet'
+                    : `Voted on ${participation.voted} of ${participation.total} proposals since joining (${participation.percent}%)`}
                 </p>
                 {overview?.name && (
                   <p className="text-xs text-muted-foreground mt-0.5">
@@ -159,6 +213,32 @@ export default function MemberProfilePage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Loan history — brand-new members have none (#746); never assume an array. */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <CreditCard className="h-5 w-5" />
+            Loan History
+          </CardTitle>
+          <CardDescription>Loans this member has taken from the DAO</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loanHistory.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              No loan history yet — this member has never requested a loan.
+            </p>
+          ) : (
+            <div className="divide-border divide-y">
+              {loanHistory.map((loan, index) => (
+                <div key={index} className="text-foreground py-3 text-sm">
+                  {typeof loan === 'string' ? loan : JSON.stringify(loan)}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Member Activity Feed */}
       <Card>

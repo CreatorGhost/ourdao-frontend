@@ -54,6 +54,12 @@ export interface MemberOverview {
   shareBalance: bigint
   hasActiveLoan: boolean
   pendingYield: bigint
+  /**
+   * Lifetime loan records for this member. Absent/undefined for a brand-new
+   * member the contract has never written a loan for (#746) — callers must
+   * treat it as an empty list rather than assuming an array.
+   */
+  loanHistory?: unknown[]
 }
 
 export interface UserData {

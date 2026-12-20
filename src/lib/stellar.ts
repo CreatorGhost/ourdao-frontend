@@ -160,9 +160,18 @@ export const getAddressUrl = (address: string): string | null => {
   return base ? `${base}/account/${address}` : null
 }
 
-/** Short display form for a Stellar address or contract id: `GABC…WXYZ`. */
+/** Short display form for a Stellar address or contract id: `GABC…WXYZ`.
+ *
+ * Muxed (`M…`, 69-char) addresses are truncated on their embedded base
+ * account (`G…`) so the display still reads as an account id rather than a
+ * garbled cut through the muxed id (#749). The full muxed strkey remains
+ * available via `title` / copy on AddressLink. */
 export const formatStellarAddress = (address?: string, chars = 4): string => {
   if (!address) return ''
+  if (address.startsWith('M') && address.length > chars * 2 + 1) {
+    const body = address.slice(1)
+    return `M${body.slice(0, chars)}…${body.slice(-chars)}`
+  }
   if (address.length <= chars * 2 + 1) return address
   return `${address.slice(0, chars)}…${address.slice(-chars)}`
 }

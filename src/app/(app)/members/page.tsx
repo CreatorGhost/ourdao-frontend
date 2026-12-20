@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/PageHeader'
 import { LoadError } from '@/components/LoadError'
+import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { useAnnounceLoad } from '@/lib/useAnnounceLoad'
 import { useMembers, useUserData } from '@/hooks/useDAO'
 import type { BackendMember } from '@/lib/backend'
@@ -23,11 +24,10 @@ const PAGE_SIZE = 50
 function MemberRow({ member }: { member: BackendMember }) {
   const name = member.name ?? formatStellarAddress(member.address)
   return (
-    <li>
-      <Link
-        href={`/members/${encodeURIComponent(member.address)}`}
-        className="border-border hover:bg-accent flex items-center justify-between gap-4 rounded-lg border p-4 transition-colors"
-      >
+    <Link
+      href={`/members/${encodeURIComponent(member.address)}`}
+      className="border-border hover:bg-accent flex items-center justify-between gap-4 rounded-lg border p-4 transition-colors"
+    >
         <div className="flex min-w-0 items-center gap-3">
           <div className="bg-primary/10 text-primary-600 flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
             <UsersRound className="h-5 w-5" aria-hidden="true" />
@@ -60,7 +60,6 @@ function MemberRow({ member }: { member: BackendMember }) {
           <ChevronRight className="text-muted-foreground h-4 w-4" aria-hidden="true" />
         </div>
       </Link>
-    </li>
   )
 }
 
@@ -173,11 +172,16 @@ export default function MembersPage() {
         </Card>
       ) : (
         <>
-          <ul className="space-y-3" aria-label="Active members">
-            {filteredMembers.map((member) => (
-              <MemberRow key={member.address} member={member} />
-            ))}
-          </ul>
+          <VirtualizedList
+            items={filteredMembers}
+            keyExtractor={(member) => member.address}
+            threshold={50}
+            itemHeight={88}
+            maxHeight="70vh"
+            className="space-y-3"
+            listAriaLabel="Active members"
+            renderItem={(member) => <MemberRow member={member} />}
+          />
           {/* Only offer more when the current page filled up — otherwise the
               directory is already showing everything the backend has. */}
           {!searchQuery && members.length >= limit && (

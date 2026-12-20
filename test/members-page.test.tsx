@@ -184,4 +184,14 @@ describe('MembersPage', () => {
 
     expect(await screen.findByRole('button', { name: /show more members/i })).toBeInTheDocument()
   })
+
+  // #748: rows must render through VirtualizedList (windowed above threshold).
+  it('renders member rows through VirtualizedList (#748)', async () => {
+    mockGetMembers.mockResolvedValue([member({ address: 'GAAA', name: 'Alice' })])
+
+    const { container } = renderWithProviders(<MembersPage />)
+
+    expect(await screen.findByText('Alice')).toBeInTheDocument()
+    expect(container.querySelector('[data-virtualized]')).not.toBeNull()
+  })
 })

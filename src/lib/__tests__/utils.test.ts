@@ -156,6 +156,23 @@ describe('formatStellarAddress — canonical output', () => {
     const result = formatStellarAddress(FULL_ADDRESS, 6)
     expect(result).toBe('GABCDE…QRSTUV')
   })
+
+  // #749: muxed addresses are 69 chars (M + 68). Truncating the raw strkey
+  // garbles the display; truncate the embedded base-account body instead.
+  it('truncates muxed M… addresses without garbling them', () => {
+    const muxed = `M${'A'.repeat(56)}${'B'.repeat(12)}`
+    expect(muxed).toHaveLength(69)
+    const result = formatStellarAddress(muxed)
+    expect(result).toBe('MAAAA…BBBB')
+    expect(result.startsWith('M')).toBe(true)
+    expect(result).toContain('…')
+    // Full muxed id must not leak through the truncated form.
+    expect(result).not.toBe(muxed)
+  })
+
+  it('returns a short muxed address unchanged', () => {
+    expect(formatStellarAddress('MABC')).toBe('MABC')
+  })
 })
 
 // ---------------------------------------------------------------------------

@@ -19,9 +19,32 @@ vi.mock('@/hooks/useDAO', () => ({
       votes_count: 3,
     },
   }),
+  useMemberOverview: () => ({
+    overview: {
+      address: TEST_ADDRESS,
+      isMember: true,
+      name: null,
+      delegate: null,
+      // #746: brand-new members have no loan history.
+      loanHistory: [],
+    },
+    isLoading: false,
+  }),
   useMemberActivity: () => ({
     activity: [],
     isLoading: false,
+  }),
+  useLoanProposals: () => ({
+    proposals: [],
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+  useTreasuryProposals: () => ({
+    proposals: [],
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
   }),
   eventLabel: (s: string) => s,
   useVotingWeight: () => ({ votingWeight: 4, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -63,5 +86,28 @@ describe('MemberProfilePage (#562)', () => {
     expect(link.getAttribute('href')).toBe(
       `https://stellar.expert/explorer/public/account/${TEST_ADDRESS}`
     )
+  })
+
+  // #746: a member with no loans must render an empty-state, not crash.
+  it('shows an empty loan-history state for a member who never borrowed (#746)', async () => {
+    process.env.NEXT_PUBLIC_NETWORK_PASSPHRASE = 'Test SDF Network ; September 2015'
+    vi.resetModules()
+    const { default: MemberProfilePage } = await import('@/app/(app)/members/[address]/page')
+
+    render(<MemberProfilePage />)
+
+    expect(
+      await screen.findByText(/No loan history yet — this member has never requested a loan/i)
+    ).toBeInTheDocument()
+  })
+
+  it('shows a governance participation line (#747)', async () => {
+    process.env.NEXT_PUBLIC_NETWORK_PASSPHRASE = 'Test SDF Network ; September 2015'
+    vi.resetModules()
+    const { default: MemberProfilePage } = await import('@/app/(app)/members/[address]/page')
+
+    render(<MemberProfilePage />)
+
+    expect(await screen.findByText(/No proposals since joining yet/i)).toBeInTheDocument()
   })
 })

@@ -568,6 +568,9 @@ export function mapMemberOverview(
   address: string,
   raw: Record<string, unknown>,
 ): MemberOverview {
+  // #746: a member who has never requested a loan gets no `loanHistory` from
+  // `get_member_overview`. Default it to [] so callers can map safely.
+  const rawHistory = raw['loanHistory'] ?? raw['loan_history']
   return {
     address,
     status: toMemberStatus(raw['status']),
@@ -576,5 +579,6 @@ export function mapMemberOverview(
     shareBalance: asBigInt(raw['share_balance'] ?? raw['shareBalance']),
     hasActiveLoan: Boolean(raw['has_active_loan'] ?? raw['hasActiveLoan'] ?? false),
     pendingYield: asBigInt(raw['pending_yield'] ?? raw['pendingYield']),
+    loanHistory: Array.isArray(rawHistory) ? rawHistory : [],
   }
 }

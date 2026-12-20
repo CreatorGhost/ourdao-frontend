@@ -461,4 +461,15 @@ describe('mapMemberOverview', () => {
     expect(overview.hasActiveLoan).toBe(false)
     expect(overview.pendingYield).toBe(BigInt(0))
   })
+
+  // #746: a brand-new member gets no loanHistory from get_member_overview.
+  it('defaults loanHistory to [] when the field is absent (#746)', () => {
+    const overview = mapMemberOverview('GADDR', {})
+    expect(overview.loanHistory).toEqual([])
+  })
+
+  it('keeps a provided loanHistory array', () => {
+    const overview = mapMemberOverview('GADDR', { loanHistory: [{ id: 1 }] })
+    expect(overview.loanHistory).toHaveLength(1)
+  })
 })
