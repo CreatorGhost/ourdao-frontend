@@ -41,6 +41,7 @@ export const queryKeys = {
   daoStats: () => ['daoStats'] as const,
   daoStatsBackend: () => ['daoStatsBackend'] as const,
   daoEvents: () => ['daoEvents'] as const,
+  statsHistory: () => ['statsHistory'] as const,
   loanProposals: (count: number) => ['loanProposals', count] as const,
   loanProposalsAll: () => ['loanProposals'] as const,
   hasVoted: (kind: ProposalKind, proposalId: number, address: Address) =>

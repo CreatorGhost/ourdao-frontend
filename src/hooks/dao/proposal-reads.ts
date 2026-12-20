@@ -17,7 +17,7 @@ import {
 } from '@/lib/dao-mappers'
 import { fetchProposalPage } from './enumeration'
 import { queryKeys } from '@/lib/query-keys'
-import { QUERY_REFRESH_INTERVAL_MS } from '@/constants'
+import { QUERY_REFRESH_INTERVAL_MS, SLOW_QUERY_STALE_TIME_MS } from '@/constants'
 import { useStreamPolling } from '@/hooks/useLiveEvents'
 
 /** All loan proposals (newest first), read live from the contract, paginated. */
@@ -364,6 +364,9 @@ export function useStatsHistory() {
     queryKey: queryKeys.statsHistory(),
     enabled: backendConfigured,
     queryFn: ({ signal }) => backend.getStatsHistory({ signal }),
+    // Daily aggregates: they cannot change between two window focuses (#775).
+    staleTime: SLOW_QUERY_STALE_TIME_MS,
+    refetchOnWindowFocus: false,
   })
   return {
     history: data?.data ?? [],

@@ -19,7 +19,7 @@ import {
 } from '@/lib/dao-mappers'
 import type { UILoanPolicy, UILoanTerms } from '@/lib/dao-mappers'
 import { queryKeys } from '@/lib/query-keys'
-import { QUERY_REFRESH_INTERVAL_MS } from '@/constants'
+import { QUERY_REFRESH_INTERVAL_MS, SLOW_QUERY_STALE_TIME_MS } from '@/constants'
 import { useStreamPolling } from '@/hooks/useLiveEvents'
 
 /**
@@ -373,6 +373,11 @@ export function useDAOStats(): ExtendedStats & { isLoading: boolean } {
         ])
       return { totalMembers, activeMembers, threshold, treasury, policy, isPaused }
     },
+    // Six contract simulations per run, for values that only change through a
+    // transaction. Writes and the matching live events invalidate this key at
+    // once, so a window focus only refetches it once it is this old (#775).
+    // Focus refetching stays on so a pause by another admin still shows up.
+    staleTime: SLOW_QUERY_STALE_TIME_MS,
   })
 
   // Loan counts and total stake are aggregated by the off-chain indexer, which
@@ -542,8 +547,9 @@ export function useDaoSummary() {
     queryKey: queryKeys.daoSummary(),
     enabled,
     queryFn: () => daoRead.getDaoSummary(),
-    // No explicit staleTime set: defaults to 0, matching useDAOStats' immediate invalidation.
-    // This ensures landing and dashboard stats refresh together when cache is invalidated.
+    // Same freshness as useDAOStats' contract read (#775), so the landing and
+    // dashboard numbers age together.
+    staleTime: SLOW_QUERY_STALE_TIME_MS,
     refetchIntervalInBackground: false,
   })
   return { summary: data ?? null, isLoading, isError }

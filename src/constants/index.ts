@@ -77,3 +77,12 @@ export const IPFS_GATEWAY_TIMEOUT_MS = 10_000
 /** Query freshness and polling are intentionally aligned with one policy. */
 export const QUERY_STALE_TIME_MS = 60_000
 export const QUERY_REFRESH_INTERVAL_MS = 60_000
+
+/**
+ * Freshness for reads that are expensive to compute and change rarely (#775):
+ * the multi-call contract stats read and the backend's daily aggregates. A
+ * window focus or a mount refetches such a read only once it is older than
+ * this; a write or a live event that invalidates its key still refetches it at
+ * once (invalidation ignores `staleTime`).
+ */
+export const SLOW_QUERY_STALE_TIME_MS = 5 * 60_000

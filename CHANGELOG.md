@@ -42,6 +42,7 @@ report can name the entry below it came from. See
 
 ### Changed
 
+- The dashboard's slow stats (DAO statistics, which run six contract simulations, and the daily stats history) are kept for 5 minutes instead of being fetched again on every window focus. Statistics refresh on focus only once they are older than that and still refresh at once after a transaction that changes them, with no loading state while they do; the history does not refresh on focus at all (#775).
 - The dashboard's voting weight is the value the contract reports from `get_voting_weight`, so delegation is reflected. The local stake estimate shows only while the read is pending, and a failed read shows as unavailable rather than zero (#603).
 - Dependency audit: `uuid` is pinned via a `package.json` `overrides` entry inside `jayson`, clearing the `uuid` advisory that arrived with the optional HOT wallet SDK. The findings that remain — `stream-json` (no compatible fixed version; jayson needs its `streamers/StreamValues` subpath) and the rest of the HOT subtree — are allowlisted in `audit-ci.jsonc` with an expiry and a reachability note, and a bundle check asserts that subtree is absent from client chunks (#478).
 - Contract method names and argument shapes are now compile-checked against TypeScript bindings generated from the contract wasm (`npm run gen:contract`), and arguments are encoded from the contract spec instead of hand-built. This surfaced and fixes drift: the member join time field is `join_time`, not `join_ledger` (#343).
