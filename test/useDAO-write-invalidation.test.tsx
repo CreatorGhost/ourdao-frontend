@@ -214,6 +214,9 @@ describe('write-hook query invalidation', () => {
     )
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['loanProposals'] })
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['daoStats'] })
+    // #757: a vote may lock the member's tokens, so the cached available
+    // balance must refetch after the vote confirms.
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tokenBalance'] })
   })
 
   it('applies a vote optimistically and rolls it back when the write fails', async () => {
@@ -398,6 +401,8 @@ describe('write-hook query invalidation', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['treasuryProposal', 15] })
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['treasuryProposals'] })
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['hasVoted', 'Treasury', 15, 'GALICE'] })
+    // #757: a vote may lock the member's tokens.
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['tokenBalance'] })
     expect(refetchSpy).toHaveBeenCalledWith({
       queryKey: ['treasuryProposal', 15],
       type: 'inactive',

@@ -389,6 +389,9 @@ export function useVoting() {
         queryKeys.userData(address!),
         queryKeys.daoStats(),
         queryKeys.backendStats(),
+        // #757: a vote may lock the member's tokens in the token contract, so
+        // the cached available balance has to refetch instead of staying high.
+        queryKeys.tokenBalanceAll(),
       ],
       [
         {
@@ -508,6 +511,8 @@ export function useCommitVote() {
       queryKeys.treasuryProposal(proposalId),
       queryKeys.treasuryProposalsAll(),
       ...(address ? [queryKeys.hasVoted('Treasury', proposalId, address)] : []),
+      // #757: a vote may lock the member's tokens.
+      queryKeys.tokenBalanceAll(),
     ])
   return { commitVote, isPending, error, cancelSignature }
 }
@@ -518,6 +523,8 @@ export function useRevealVote() {
     run('Revealing treasury vote', (w) => w.revealTreasuryVote(proposalId, support, salt), [
       queryKeys.treasuryProposal(proposalId),
       queryKeys.treasuryProposalsAll(),
+      // #757: a vote may lock the member's tokens.
+      queryKeys.tokenBalanceAll(),
     ])
   return { revealVote, isPending, error, cancelSignature }
 }
@@ -576,6 +583,9 @@ export function useTreasuryVoting() {
         // The treasury proposal list is fed by the indexer aggregate, so a vote
         // that moves a proposal toward execution has to invalidate it too (#308).
         queryKeys.backendStats(),
+        // #757: a vote may lock the member's tokens in the token contract, so
+        // the cached available balance has to refetch instead of staying high.
+        queryKeys.tokenBalanceAll(),
       ],
       [
         {
@@ -704,6 +714,8 @@ export function useVoteBatch() {
       queryKeys.userData(address!),
       queryKeys.daoStats(),
       queryKeys.backendStats(),
+      // #757: batch votes can lock the member's tokens too.
+      queryKeys.tokenBalanceAll(),
     ])
   return { voteBatch, isPending, isSuccess, error, cancelSignature }
 }

@@ -80,11 +80,18 @@ describe('HomePage', () => {
     expect(document.body.textContent).not.toBe('')
   })
 
-  it('#817: exports canonical URL metadata pointing at root without altering other metadata', () => {
-    expect(homeMetadata).toEqual({
-      alternates: {
-        canonical: '/',
-      },
+  it('#817/#756: exports canonical URL and Open Graph image metadata for the landing page', () => {
+    expect(homeMetadata.alternates).toEqual({
+      canonical: '/',
     })
+    expect(homeMetadata.openGraph?.images).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          url: '/og.png',
+          width: 1200,
+          height: 630,
+        }),
+      ])
+    )
   })
 })

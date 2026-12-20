@@ -6,6 +6,9 @@ export const metadata: Metadata = {
   // than relying on the root layout's — Next only applies it one level down.
   title: { default: 'Governance', template: '%s · OurDAO' },
   description: 'Browse and vote on both loan and treasury proposals in one place.',
+  // Member-specific, wallet-gated content — nothing here is useful to a
+  // search index.
+  robots: { index: false },
 }
 
 export default function GovernanceLayout({ children }: { children: React.ReactNode }) {

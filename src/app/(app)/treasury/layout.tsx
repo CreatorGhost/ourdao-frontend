@@ -5,6 +5,9 @@ export const metadata: Metadata = {
   title: 'Treasury',
   description:
     'Treasury balance, staking (stake/unstake for voting-weight boost), claimable yield.',
+  // Member-specific, wallet-gated content — nothing here is useful to a
+  // search index.
+  robots: { index: false },
 }
 
 export default function TreasuryLayout({ children }: { children: React.ReactNode }) {

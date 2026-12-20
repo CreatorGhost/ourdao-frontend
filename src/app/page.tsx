@@ -78,6 +78,16 @@ export const metadata: Metadata = {
   alternates: {
     canonical: '/',
   },
+  openGraph: {
+    images: [
+      {
+        url: '/og.png',
+        width: 1200,
+        height: 630,
+        alt: 'OurDAO — Member-Owned Lending on Stellar',
+      },
+    ],
+  },
 }
 
 export default function Home() {

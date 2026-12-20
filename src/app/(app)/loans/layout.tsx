@@ -7,6 +7,9 @@ export const metadata: Metadata = {
   // fall back to their own bare titles instead of "… · OurDAO".
   title: { default: 'Loans', template: '%s · OurDAO' },
   description: 'Browse and vote on loan proposals.',
+  // Member-specific, wallet-gated content — nothing here is useful to a
+  // search index.
+  robots: { index: false },
 }
 
 export default function LoansLayout({ children }: { children: React.ReactNode }) {
