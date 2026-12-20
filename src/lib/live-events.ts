@@ -42,6 +42,9 @@ export const streamQueryKeys = {
     queryKeys.daoStatsBackend(),
     prefix.loan,
     prefix.userLoans,
+    // A repayment mutates loan state; the proposals list carries the loans
+    // page's cards, so it must refresh on the same event (#745).
+    queryKeys.loanProposalsAll(),
     prefix.userData,
     prefix.loanTimeline,
     prefix.members,

@@ -27,6 +27,7 @@ import {
   useEditLoanProposal,
   useLoanProposal,
   useLoan,
+  useLoanTimeline,
   useMarkLoanDefaulted,
   useDisburseApprovedLoan,
   useCancelLoanProposal,
@@ -46,6 +47,8 @@ import {
 } from '@/components/ui/dialog'
 import { useNow } from '@/hooks/useNow'
 import { formatToken, formatDate, calculatePercentage, parseToken } from '@/lib/utils'
+import { validatePositiveAmount } from '@/lib/loan-amount-validation'
+import { estimatePayoffDate } from '@/lib/payoff'
 import { AddressLink } from '@/components/AddressLink'
 import {
   BASIS_POINTS,
@@ -65,7 +68,6 @@ export default function LoanDetailsPage() {
   const { activeMembers, isPaused, treasuryBalance, maxLoanToTreasuryRatio } = useDAOStats()
   const { voteOnProposal, isPending: isVoting } = useVoting()
   const { editLoanProposal, isPending: isEditing } = useEditLoanProposal()
-  const { cancelLoanProposal, isPending: isCancelling } = useCancelProposal()
   const { repayLoan, repayLoanPartial, isPending: isRepaying } = useLoanRepayment()
   const { markLoanDefaulted, isPending: isMarkingDefaulted } = useMarkLoanDefaulted()
   const { disburseApprovedLoan, isPending: isFunding } = useDisburseApprovedLoan()
@@ -82,6 +84,7 @@ export default function LoanDetailsPage() {
     isLoading: loanLoading,
     refetch: refetchLoan,
   } = useLoan(loanId, proposal?.status === 3)
+  const { timeline: loanTimeline } = useLoanTimeline(loanId)
   const { cid: documentCid, refetch: refetchDocument } = useProposalDocument('Loan', loanId)
   const { attach, isPending: attaching } = useAttachDocument()
   const [cidInput, setCidInput] = useState('')
@@ -174,20 +177,12 @@ export default function LoanDetailsPage() {
   }
 
   const handleRepayment = async () => {
-    const trimmed = repayAmount.trim()
-    if (!trimmed) {
-      setRepayError('Enter an amount')
+    const validation = validatePositiveAmount(repayAmount)
+    if (!validation.valid) {
+      setRepayError(validation.error)
       return
     }
-    if (isNaN(Number(trimmed))) {
-      setRepayError('Enter a valid number')
-      return
-    }
-    const parsed = parseToken(trimmed)
-    if (parsed <= BigInt(0)) {
-      setRepayError('Amount must be greater than zero')
-      return
-    }
+    const parsed = validation.amount
     if (parsed > outstanding) {
       setRepayError(`Amount exceeds outstanding balance of ${formatToken(outstanding)}`)
       return
@@ -217,7 +212,9 @@ export default function LoanDetailsPage() {
     refetchLoan()
   }
 
-  const handleCancelProposal = async () => {
+  // Standalone cancel button (no dialog) confirms with the browser; the
+  // dialog-based cancel below relies on the dialog itself as confirmation.
+  const handleCancelProposalWithConfirm = async () => {
     if (!window.confirm('Cancel this loan proposal? This cannot be undone.')) return
     try {
       await cancelLoanProposal(loanId)
@@ -407,6 +404,23 @@ export default function LoanDetailsPage() {
     isRepayAmountValidForSplit && parsedRepayAmountForSplit !== null
       ? parsedRepayAmountForSplit - interestPortion
       : BigInt(0)
+
+  // Estimated payoff from the member's recent repayment pace (#743). Derived
+  // purely client-side from the loan's balance and its repayment events —
+  // shown only when there is at least one prior repayment to average over.
+  const repaymentTimes = loanTimeline
+    .filter((ev) => ev.symbol === 'loan_rpy')
+    .map((ev) => new Date(ev.created_at).getTime() / 1000)
+  const payoffDate =
+    realLoan?.status === 'Active' && realLoan.amountRepaid > BigInt(0)
+      ? estimatePayoffDate({
+          outstanding,
+          totalRepaid: realLoan.amountRepaid,
+          repaymentTimes,
+          startTime: realLoan.startTime,
+          now: now !== null ? Math.floor(now / 1000) : Math.floor(Date.now() / 1000),
+        })
+      : null
 
   const votingProgress = calculatePercentage(
     proposal.votesFor,
@@ -676,7 +690,7 @@ export default function LoanDetailsPage() {
                 <CardContent>
                   <Button
                     variant="outline"
-                    onClick={handleCancelProposal}
+                    onClick={handleCancelProposalWithConfirm}
                     disabled={isCancelling || isPaused}
                     className="border-red-300 text-red-600 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-950/30"
                   >
@@ -830,6 +844,20 @@ export default function LoanDetailsPage() {
                           </p>
                         </div>
                       </div>
+
+                      {payoffDate && (
+                        <div className="border-border space-y-1 border-t pt-4 text-sm">
+                          <div className="flex items-center justify-between">
+                            <span className="text-muted-foreground">Estimated payoff date</span>
+                            <span className="text-foreground font-medium">
+                              {formatDate(payoffDate.getTime() / 1000)}
+                            </span>
+                          </div>
+                          <p className="text-muted-foreground text-xs">
+                            Estimate only — based on your recent repayment pace, not a guarantee.
+                          </p>
+                        </div>
+                      )}
 
                       {isOverdue && (
                         <div className="border-border border-t pt-4">

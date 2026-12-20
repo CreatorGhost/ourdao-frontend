@@ -11,6 +11,17 @@ interface InterestHistoryProps {
   pageSize?: number
 }
 
+// A fully repaid loan's final accrual can arrive as a negative delta; clamp
+// at zero so the table never renders a negative interest figure (#742).
+function clampNonNegativeAmount(raw: string): bigint {
+  try {
+    const value = BigInt(raw)
+    return value > BigInt(0) ? value : BigInt(0)
+  } catch {
+    return BigInt(0)
+  }
+}
+
 export function InterestHistory({ pageSize = 10 }: InterestHistoryProps) {
   const [cursorStack, setCursorStack] = useState<(number | undefined)[]>([undefined])
   const currentCursor = cursorStack[cursorStack.length - 1]
@@ -114,7 +125,7 @@ export function InterestHistory({ pageSize = 10 }: InterestHistoryProps) {
                         #{item.ledger}
                       </td>
                       <td className="px-4 py-3 font-medium text-emerald-600 dark:text-emerald-400">
-                        +{formatToken(item.amount)}
+                        +{formatToken(clampNonNegativeAmount(item.amount))}
                       </td>
                       <td className="text-muted-foreground px-4 py-3">
                         <span className="flex items-center gap-1">

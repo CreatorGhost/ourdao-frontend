@@ -14,6 +14,7 @@ const channelCases = [
     [
       queryKeys.loan(5),
       queryKeys.userLoans("member"),
+      queryKeys.loanProposals(10),
       queryKeys.userData("member"),
       queryKeys.loanTimeline(5),
       queryKeys.members(50),

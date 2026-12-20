@@ -47,6 +47,10 @@ export function useLoanProposals() {
     isFetchingNextPage,
   } = useInfiniteQuery({
     queryKey: queryKeys.loanProposals(count),
+    // A repayment (or any write on the detail page) must never be followed by
+    // a stale list: refetch unconditionally when the member navigates back to
+    // /loans, even if the invalidation raced the navigation (#745).
+    refetchOnMount: 'always',
     // The page's primary data: a failed read goes to the error boundary.
     meta: { boundary: true },
     enabled: isContractConfigured() && count > 0,

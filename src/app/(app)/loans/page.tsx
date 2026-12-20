@@ -21,7 +21,7 @@ import {
   useLoanProposals,
   useHasVoted,
   useDAOStats,
-  useExpireProposal,
+  useExpireLoanProposal,
   type UILoanProposal,
 } from '@/hooks/useDAO'
 import { LoadError } from '@/components/LoadError'
@@ -265,6 +265,8 @@ function LoanProposalCard({
 export default function LoansPage() {
   const userData = useUserData()
   const { voteOnProposal, isPending } = useVoting()
+  const { isPaused } = useDAOStats()
+  const { expireLoanProposal, isPending: isExpiring } = useExpireLoanProposal()
   const { proposals, isLoading, hasMore, loadMore, isLoadingMore, hasErrors, isError, refetch } =
     useLoanProposals()
   useAnnounceLoad('Loan proposals', isLoading, isError)

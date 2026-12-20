@@ -23,6 +23,7 @@ import {
   formatDuration,
   formatDate,
 } from '@/lib/utils'
+import { validatePositiveAmount } from '@/lib/loan-amount-validation'
 import dynamic from 'next/dynamic'
 
 // Dynamic import to avoid SSR issues with IPFS
@@ -107,12 +108,13 @@ export default function RequestLoanPage() {
       return
     }
 
-    if (!formData.amount || parseFloat(formData.amount) <= 0) {
+    const amountValidation = validatePositiveAmount(formData.amount)
+    if (!amountValidation.valid) {
       toast.error('Please enter a valid loan amount')
       return
     }
 
-    if (maxLoan !== null && parseToken(formData.amount) > maxLoan) {
+    if (maxLoan !== null && amountValidation.amount > maxLoan) {
       toast.error(`Amount exceeds the current maximum loan of ${maxLoanDisplay}`)
       return
     }
@@ -123,8 +125,7 @@ export default function RequestLoanPage() {
     }
 
     try {
-      const amount = parseToken(formData.amount)
-      const proposalId = await requestLoan(amount)
+      const proposalId = await requestLoan(amountValidation.amount)
 
       // Two separate on-chain transactions: the loan proposal itself always
       // succeeds by this point, so a failure attaching the document must not
