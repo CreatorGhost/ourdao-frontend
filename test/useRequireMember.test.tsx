@@ -14,6 +14,12 @@ vi.mock('next/navigation', () => ({
   }),
 }))
 
+// The guard carries the path the visitor was on as `next` when it sends a
+// non-member to /register (#751), so assertions check the full URL.
+const registerRedirect = `/register?next=${encodeURIComponent(
+  window.location.pathname + window.location.search,
+)}`
+
 function makeUserData(overrides: Partial<UserData> = {}): UserData {
   return {
     address: 'GALICE',
@@ -79,7 +85,7 @@ describe('useRequireMember (#566, #593)', () => {
       }),
     )
 
-    expect(mockReplace).toHaveBeenCalledWith('/register')
+    expect(mockReplace).toHaveBeenCalledWith(registerRedirect)
     expect(mockPush).not.toHaveBeenCalled()
   })
 
@@ -124,8 +130,39 @@ describe('useRequireMember (#566, #593)', () => {
       }),
     )
 
-    expect(mockReplace).toHaveBeenCalledWith('/register')
+    expect(mockReplace).toHaveBeenCalledWith(registerRedirect)
     expect(mockPush).not.toHaveBeenCalled()
+  })
+
+  it('#750: a connected non-member goes to /register, never to the landing page', () => {
+    renderHook(() =>
+      useRequireMember({
+        userData: makeUserData({
+          isConnected: true,
+          isMember: false,
+        }),
+      }),
+    )
+
+    expect(mockReplace).toHaveBeenCalledWith(registerRedirect)
+    expect(mockReplace).not.toHaveBeenCalledWith('/')
+    expect(mockPush).not.toHaveBeenCalled()
+  })
+
+  it('#751: the register redirect carries the path the visitor was trying to reach', () => {
+    window.history.pushState({}, '', '/loans')
+
+    renderHook(() =>
+      useRequireMember({
+        userData: makeUserData({
+          isConnected: true,
+          isMember: false,
+        }),
+      }),
+    )
+    window.history.pushState({}, '', '/')
+
+    expect(mockReplace).toHaveBeenCalledWith(`/register?next=${encodeURIComponent('/loans')}`)
   })
 
   it('does not redirect an active member', () => {

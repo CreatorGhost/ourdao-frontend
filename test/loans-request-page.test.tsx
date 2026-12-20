@@ -133,7 +133,11 @@ describe('RequestLoanPage', () => {
       mockUserData = { isConnected: true, isMember: false, isLoading: false, hasActiveLoan: false }
       render(<RequestLoanPage />)
 
-      await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/register'))
+      await waitFor(() =>
+        expect(mockReplace).toHaveBeenCalledWith(
+          `/register?next=${encodeURIComponent(window.location.pathname + window.location.search)}`,
+        ),
+      )
       expect(mockPush).not.toHaveBeenCalled()
     })
 

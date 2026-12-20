@@ -97,7 +97,9 @@ describe('DashboardPage membership redirect', () => {
   it('redirects to /register once the read settles and confirms non-membership', async () => {
     mockUserData.mockReturnValue({ ...baseUserData, isLoading: false, isMember: false })
     await renderDashboard()
-    expect(mockReplace).toHaveBeenCalledWith('/register')
+    expect(mockReplace).toHaveBeenCalledWith(
+      `/register?next=${encodeURIComponent(window.location.pathname + window.location.search)}`,
+    )
     expect(mockPush).not.toHaveBeenCalled()
   })
 

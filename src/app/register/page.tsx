@@ -14,12 +14,25 @@ import toast from 'react-hot-toast'
 import { MAIN_CONTENT_ID } from '@/lib/a11y'
 import { mapWalletKitError } from '@/lib/wallet-errors'
 
+/**
+ * Where this visitor should land once they are (or already are) a member.
+ * The member guard appends `next` when it bounces a non-member here from a
+ * gated route (#751); without it — or with anything that isn't a local path —
+ * the dashboard is the default.
+ */
+function readReturnPath(): string {
+  if (typeof window === 'undefined') return '/dashboard'
+  const next = new URLSearchParams(window.location.search).get('next')
+  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard'
+}
+
 export default function RegisterPage() {
   const router = useRouter()
   const stats = useDAOStats()
   const userData = useUserData()
   const token = useToken()
   const { registerMember, isPending, error, isSuccess } = useMemberRegistration()
+  const returnTo = readReturnPath()
 
   const membershipFee = BigInt(stats.membershipFee || 0)
   const hasSufficientBalance = token.isError || token.balance >= membershipFee
@@ -38,14 +51,14 @@ export default function RegisterPage() {
   // deciding this visitor is already a member. Otherwise a hard refresh on
   // /register could send a connected member to /dashboard, or leave a
   // just-registered member staring at the form until a manual reload.
-  const { isResolving } = useRedirectIfMember('/dashboard', userData)
+  const { isResolving } = useRedirectIfMember(returnTo, userData)
 
   useEffect(() => {
     if (isSuccess) {
       toast.success('Registration successful! Welcome to the DAO!')
-      setTimeout(() => router.push('/dashboard'), 2000)
+      setTimeout(() => router.push(returnTo), 2000)
     }
-  }, [isSuccess, router])
+  }, [isSuccess, router, returnTo])
 
   useEffect(() => {
     if (error) {
@@ -340,7 +353,7 @@ export default function RegisterPage() {
               <div className="flex items-center">
                 <CheckCircleIcon className="mr-2 h-5 w-5 text-green-600 dark:text-green-400" />
                 <span className="font-medium text-green-800 dark:text-green-300">
-                  Registration successful! Redirecting to dashboard...
+                  Registration successful! Redirecting...
                 </span>
               </div>
             </CardContent>

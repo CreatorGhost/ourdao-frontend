@@ -67,7 +67,9 @@ describe('ExitPage (#565)', () => {
     renderWithProviders(<ExitPage />)
 
     await waitFor(() => {
-      expect(mockReplace).toHaveBeenCalledWith('/register')
+      expect(mockReplace).toHaveBeenCalledWith(
+        `/register?next=${encodeURIComponent(window.location.pathname + window.location.search)}`,
+      )
     })
     expect(mockPush).not.toHaveBeenCalled()
     expect(screen.getByText('Not a Member')).toBeTruthy()
@@ -93,7 +95,7 @@ describe('ExitPage (#565)', () => {
     rerender(<ExitPage />)
 
     expect(screen.getByText('Successfully exited the DAO')).toBeTruthy()
-    expect(mockReplace).not.toHaveBeenCalledWith('/register')
-    expect(mockPush).not.toHaveBeenCalledWith('/register')
+    expect(mockReplace).not.toHaveBeenCalledWith(expect.stringContaining('/register'))
+    expect(mockPush).not.toHaveBeenCalledWith(expect.stringContaining('/register'))
   })
 })

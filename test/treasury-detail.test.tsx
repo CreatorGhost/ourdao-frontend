@@ -40,6 +40,8 @@ const mockVoteOnTreasury = vi
 vi.mock('next/navigation', () => ({
   useParams: () => ({ id: '42' }),
   useRouter: () => ({ push: vi.fn() }),
+  // Only reached for ids that can't name a proposal; these tests use '42'.
+  notFound: vi.fn(),
 }))
 
 vi.mock('@/lib/wallet', () => ({

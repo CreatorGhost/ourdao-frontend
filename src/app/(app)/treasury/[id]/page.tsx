@@ -1,6 +1,6 @@
 'use client'
 
-import { useParams, useRouter } from 'next/navigation'
+import { notFound, useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -36,6 +36,7 @@ import {
   useDAOStats,
 } from '@/hooks/useDAO'
 import {
+  cn,
   generateCommitment,
   storeCommitSalt,
   loadCommitSalt,
@@ -79,8 +80,13 @@ function SaltImportButton({
 
 export default function TreasuryProposalDetailPage() {
   const params = useParams()
+  // Only a non-negative integer can name a proposal. Anything else is a 404
+  // rather than a "proposal #NaN" card (#753).
+  const rawId = String(params?.id ?? '')
+  if (!/^\d+$/.test(rawId)) notFound()
+
   const router = useRouter()
-  const proposalId = parseInt(params.id as string, 10)
+  const proposalId = parseInt(rawId, 10)
 
   const { isMember, address } = useUserData()
   const token = useToken()

@@ -81,7 +81,18 @@ export function useRequireMember(options: RequireMemberOptions): RequireMemberRe
         : null
 
   useEffect(() => {
-    if (redirectTo) router.replace(redirectTo)
+    if (!redirectTo) return
+    // The member guard's target is /register for every connected non-member
+    // (#750), never the landing page. Carry the path the visitor was trying
+    // to reach as `next` so the register flow can send them back there once
+    // they have joined (#751).
+    if (redirectTo.startsWith('/register')) {
+      const next = `${window.location.pathname}${window.location.search}`
+      const joiner = redirectTo.includes('?') ? '&' : '?'
+      router.replace(`${redirectTo}${joiner}next=${encodeURIComponent(next)}`)
+      return
+    }
+    router.replace(redirectTo)
   }, [redirectTo, router])
 
   return { userData, isResolving, redirectTo, isConnected, isMember, isError: !!isError }
