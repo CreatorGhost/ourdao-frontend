@@ -89,7 +89,10 @@ export function buildCspWithNonce(nonce: string): string {
     // Nonce-based script policy with strict-dynamic for XSS protection.
     // The nonce is automatically applied to Next.js hydration scripts.
     // 'strict-dynamic' allows nonce-tagged scripts to load additional scripts.
-    `script-src 'nonce-${nonce}' 'strict-dynamic'`,
+    // Browser extension schemes cover wallets that inject their bridge from
+    // chrome:// or moz:// extension contexts (not every browser treats the
+    // injected bridge as same-origin). The nonce still gates page scripts.
+    `script-src 'nonce-${nonce}' 'strict-dynamic' chrome-extension: moz-extension:`,
     // style-src still requires 'unsafe-inline' for Next.js App Router inline styles.
     // This is separate from the script-src policy and documented explicitly.
     "style-src 'self' 'unsafe-inline'",
@@ -102,6 +105,7 @@ export function buildCspWithNonce(nonce: string): string {
     "frame-ancestors 'none'",
     "worker-src 'self' blob:",
     "media-src 'self' blob: data:",
+    "report-uri /api/csp-report",
   ]
 
   return directives.join('; ')

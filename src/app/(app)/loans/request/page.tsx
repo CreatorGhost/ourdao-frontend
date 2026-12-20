@@ -95,6 +95,10 @@ export default function RequestLoanPage() {
     isError: termsError,
   } = useLoanTerms(parsedAmount > BigInt(0) && !exceedsMax ? parsedAmount : null)
   const rateDisplay = terms ? formatThreshold(terms.interestRate) : null
+  // The contract's quote helper applies the same minimum-amount validation as
+  // request_loan. Do not let the wizard advance to a signature for an amount
+  // the contract has already rejected (#718).
+  const amountRejectedByContract = parsedAmount > BigInt(0) && termsError
 
   const handleInputChange = (field: 'amount' | 'documentHash', value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }))
@@ -116,6 +120,11 @@ export default function RequestLoanPage() {
 
     if (maxLoan !== null && amountValidation.amount > maxLoan) {
       toast.error(`Amount exceeds the current maximum loan of ${maxLoanDisplay}`)
+      return
+    }
+
+    if (amountRejectedByContract) {
+      toast.error('This amount is below the contract minimum or otherwise invalid')
       return
     }
 
@@ -586,7 +595,7 @@ export default function RequestLoanPage() {
                   <Button
                     type="button"
                     onClick={() => setStep(Math.min(maxSteps, step + 1))}
-                    disabled={step === 1 && (!formData.amount || termsLoading)}
+                    disabled={step === 1 && (!formData.amount || termsLoading || amountRejectedByContract)}
                   >
                     Next
                   </Button>
@@ -598,7 +607,8 @@ export default function RequestLoanPage() {
                       userData.hasActiveLoan ||
                       !formData.amount ||
                       stats.isPaused ||
-                      termsLoading
+                      termsLoading ||
+                      amountRejectedByContract
                     }
                     className="min-w-[120px]"
                   >

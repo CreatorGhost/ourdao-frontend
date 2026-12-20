@@ -19,6 +19,10 @@ report can name the entry below it came from. See
 
 ## [Unreleased]
 
+### Fixed
+
+- CSP violations can be reported to `/api/csp-report`, wallet extension bridges remain usable in browsers that classify injected code by extension scheme, the current CSP behavior is documented, and loan requests are blocked when the contract's own terms quote rejects the amount (#721, #720, #719, #718).
+
 ### Added
 
 - A **Fund now** (loan) / **Execute** (treasury withdrawal) action on proposals that passed their vote while the treasury was short, so any member can complete them once the treasury is topped up; contract failures such as `InsufficientTreasury` are shown in plain language (#540).
