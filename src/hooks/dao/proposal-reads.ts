@@ -497,3 +497,13 @@ export function useTreasuryTimeline(id: number) {
     refetch,
   }
 }
+
+/** Full on-chain event trail for one proposal, in contract order (#722, #723). */
+export function useProposalHistory(kind: 'Loan' | 'Treasury', id: number) {
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['proposalHistory', kind, id],
+    queryFn: () => daoRead.getProposalHistory(kind, id),
+    enabled: id > 0,
+  })
+  return { history: data ?? [], isLoading, isError, refetch }
+}

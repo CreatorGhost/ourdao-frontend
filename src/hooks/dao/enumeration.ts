@@ -78,5 +78,8 @@ export async function fetchProposalPage<T>(
     }
   }
 
-  return { items, hasErrors, nextOffset: end > 0 ? offset + pageSize : null }
+  // Advance by the number of ids actually requested, not the configured page
+  // size. This keeps pagination correct when a caller uses a smaller final
+  // page or when the contract/indexer count changes between requests (#724).
+  return { items, hasErrors, nextOffset: end > 0 ? offset + ids.length : null }
 }

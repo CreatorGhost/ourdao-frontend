@@ -1,6 +1,6 @@
 'use client'
 
-import { useLoanTimeline, useTreasuryTimeline, eventLabel } from '@/hooks/useDAO'
+import { useProposalHistory, eventLabel } from '@/hooks/useDAO'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { CalendarIcon, ExternalLink } from 'lucide-react'
 import { formatDate } from '@/lib/utils'
@@ -27,10 +27,7 @@ export function ProposalTimeline({
   isPrivate = false,
   fallbackDates,
 }: ProposalTimelineProps) {
-  const loanTimeline = useLoanTimeline(kind === 'loan' ? id : 0)
-  const treasuryTimeline = useTreasuryTimeline(kind === 'treasury' ? id : 0)
-
-  const { timeline, isLoading } = kind === 'loan' ? loanTimeline : treasuryTimeline
+  const { history: timeline, isLoading } = useProposalHistory(kind === 'loan' ? 'Loan' : 'Treasury', id)
 
   // useMemo must be called unconditionally (rules-of-hooks). It handles the
   // !timeline case itself, so it is safe to place before the isLoading guard.

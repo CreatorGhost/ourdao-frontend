@@ -21,6 +21,7 @@ import {
   Transaction,
   TransactionBuilder,
   scValToNative,
+  nativeToScVal,
   rpc,
   xdr,
 } from '@stellar/stellar-sdk'
@@ -138,6 +139,15 @@ export function encodeArgs<M extends ContractMethod>(
 }
 
 export type { LoanPolicy, ProposalKind }
+
+export interface ProposalHistoryEvent {
+  symbol: string
+  ledger: number
+  tx_hash: string | null
+  created_at: string
+  data: unknown
+  topics: unknown[]
+}
 
 /** A queued loan-policy change (#192). Times are ledger seconds, as numbers. */
 export interface PendingPolicyUpdateView {
@@ -544,6 +554,13 @@ export const daoRead = {
     read('get_loan_proposal', { proposal_id: id }),
   getTreasuryProposal: (id: number): Promise<Raw<TreasuryProposal> | null> =>
     read('get_treasury_proposal', { proposal_id: id }),
+  /** Return the complete contract-owned event trail for one proposal (#722). */
+  getProposalHistory: (kind: 'Loan' | 'Treasury', id: number): Promise<ProposalHistoryEvent[]> =>
+    readUnbound<ProposalHistoryEvent[]>(
+      'get_proposal_history',
+      nativeToScVal(kind, { type: 'symbol' }),
+      nativeToScVal(id, { type: 'u64' })
+    ).then((events) => (Array.isArray(events) ? events : [])),
   calculateLoanTerms: (amount: bigint | number): Promise<Raw<LoanTerms> | null> =>
     read('calculate_loan_terms', { amount: BigInt(amount) }),
   calculateExitShare: (member: string): Promise<bigint | null> =>

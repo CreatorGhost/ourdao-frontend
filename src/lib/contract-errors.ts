@@ -78,6 +78,11 @@ export const CONTRACT_ERROR_MESSAGES: Record<number, string> = {
 
 const DEFAULT_ERROR_MESSAGE = 'An unexpected contract error occurred.'
 
+export interface DecodedContractError {
+  code: number
+  message: string
+}
+
 /**
  * Human-readable message for a contract error code.
  * Falls back to a generic message for unrecognised codes.
@@ -101,6 +106,12 @@ export function parseContractErrorCode(error: unknown): number | null {
   return match ? Number(match[1]) : null
 }
 
+/** Decode a known contract panic into a typed value for callers that need the code. */
+export function decodeContractError(error: unknown): DecodedContractError | null {
+  const code = parseContractErrorCode(error)
+  return code === null ? null : { code, message: contractErrorMessage(code) }
+}
+
 /**
  * Given a raw error (from simulation or submission), return a user-friendly
  * message. If the error contains a recognised contract code, the matching
@@ -109,9 +120,9 @@ export function parseContractErrorCode(error: unknown): number | null {
  */
 export function formatContractError(error: unknown): string {
   logger.error('[contract-error]', { error })
-  const code = parseContractErrorCode(error)
-  if (code !== null) {
-    return contractErrorMessage(code)
+  const decoded = decodeContractError(error)
+  if (decoded) {
+    return decoded.message
   }
   if (error instanceof Error) {
     return error.message
